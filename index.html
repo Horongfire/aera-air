@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aera Air seat selection</title>
+<meta name="claude:search" content="Concept demo of a booking site for a fictional airline, Aera Air. A cutaway 3D wide-body jet cruises above sunset clouds; open a cabin, tap seats in 3D to pick them, then sit by the window to preview the wing and clouds. Airline seat selection, interactive seat map, Three.js website.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{color-scheme:dark;--bg:#0d0c10;--ink:#f1efec;--mut:#a39f9a;--line:rgba(241,239,236,.12);--acc:#3d7bff;--card:#16151a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+h1,h2,h3{margin:0;line-height:1.08;letter-spacing:-.025em}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:relative;height:100svh;min-height:600px;overflow:hidden;background:#e9b99a}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#0d0c10b0,#0d0c1000 46%),linear-gradient(0deg,#0d0c1099,#0d0c1000 28%);z-index:1;transition:opacity .5s}
+#stage.inside::after{opacity:.3}
+.top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:16px;padding:16px 24px;z-index:5}
+.logo{display:flex;align-items:center;gap:10px;font-weight:850;font-size:18px}
+.logo i{width:28px;height:28px;border-radius:50%;background:conic-gradient(from 200deg,#e8573f 0 25%,#1d3f8f 0 100%);display:block}
+.menu{display:flex;gap:22px;margin-left:24px;font-size:15px;color:var(--mut)}
+.menu a{color:inherit;text-decoration:none}.menu a:hover{color:var(--ink)}
+.trip{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px;background:#ffffff14;border:1px solid var(--line);padding:8px 14px;border-radius:999px;backdrop-filter:blur(8px)}
+.trip b{color:#9cbcff}
+.copy{position:absolute;left:24px;bottom:150px;max-width:540px;z-index:4;transition:opacity .5s,transform .5s;pointer-events:none}
+.copy h1{font-size:clamp(38px,6vw,74px);font-weight:850;line-height:1.02}
+.copy p{color:#e2ddd8;font-size:17px;margin:16px 0 0;max-width:430px}
+.copy small{display:block;margin-top:14px;color:var(--mut);font-size:13px}
+.inside .copy{opacity:0;transform:translateY(16px)}
+.dock{position:absolute;left:24px;right:24px;bottom:22px;display:flex;align-items:flex-end;gap:12px;z-index:4}
+.cars{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+.cars button{flex:none;min-height:44px;padding:8px 14px;border-radius:12px;background:#100f13cc;border:1px solid var(--line);backdrop-filter:blur(8px);font-size:14px;text-align:left;line-height:1.25}
+.cars button span{display:block;font-size:12px;color:var(--mut)}
+.cars button[aria-current=true]{border-color:var(--acc);background:#1a2340cc}
+.ctl{margin-left:auto;display:flex;gap:8px}
+.ctl button{min-height:44px;padding:0 14px;border-radius:12px;background:#100f13cc;border:1px solid var(--line);backdrop-filter:blur(8px);font-size:14px;white-space:nowrap}
+#tip{position:absolute;z-index:6;pointer-events:none;background:#100f13f0;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.35;transform:translate(14px,14px);opacity:0;transition:opacity .15s;white-space:nowrap}
+#tip b{display:block;font-size:15px}
+#load{position:absolute;inset:0;display:grid;place-items:center;z-index:8;background:#2b2433;transition:opacity .8s}
+#load p{margin:0;color:#d8cfd6;font-size:15px}#load.done{opacity:0;pointer-events:none}
+#hint{position:absolute;left:50%;top:84px;transform:translateX(-50%);z-index:4;background:#100f13e0;border:1px solid var(--line);padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
+.inside #hint{opacity:1}
+.pov #hint{opacity:0}
+@media (max-width:760px){.menu{display:none}.top{padding:12px 16px}.logo{font-size:15px;white-space:nowrap}.trip{font-size:11px;padding:6px 10px}.trip b{display:none}.copy{left:16px;right:16px;bottom:auto;top:84px}.copy p{font-size:15px}.dock{left:12px;right:12px;bottom:12px;flex-direction:column;align-items:stretch}.ctl{margin-left:0}#stage{height:86svh}#hint{top:64px;font-size:13px}}
+</style>
+<section id="stage">
+ <canvas id="c" aria-label="3D aircraft. Tap a cabin to look inside, tap a seat to select it"></canvas>
+ <header class="top">
+  <div class="logo"><i></i>AERA AIR</div>
+  <nav class="menu"><a href="#times">Flights</a><a href="#route">Route</a><a href="#cabin">Cabins</a></nav>
+  <div class="trip"><b>ICN → LAX</b><span id="tripTxt">Fri, Apr 9 · 10:30 · 11h 05m</span></div>
+ </header>
+ <div class="copy">
+  <h1>Choose the window,<br>not just the seat.</h1>
+  <p>Open a cabin, tap the seat you want, then hit “Sit here” to see your window: over the wing or clear sky.</p>
+  <small>Concept demo · fictional airline</small>
+ </div>
+ <div id="hint">Tap a seat to select it · grey seats are taken</div>
+ <div class="dock">
+  <div class="cars" id="cars"></div>
+  <div class="ctl"><button id="outBtn" hidden>← Whole aircraft</button></div>
+ </div>
+ <div id="tip"></div>
+ <div id="load"><p>Boarding the aircraft…</p></div>
+</section>
+
+<style>
+#panel{position:fixed;top:76px;right:20px;bottom:20px;width:360px;z-index:20;background:#121115f2;border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(14px);display:flex;flex-direction:column;transform:translateX(calc(100% + 40px));transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+#panel.open{transform:none}
+.ph{padding:20px 20px 14px;border-bottom:1px solid var(--line)}
+.ptag{display:inline-flex;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:#ffffff12}
+#pName{font-size:32px;font-weight:850;margin-top:10px}
+#pWhere{color:var(--mut);font-size:14px;margin:6px 0 0}
+.pfacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pfacts div{background:#ffffff0a;border-radius:12px;padding:10px 12px}
+.pfacts dt{font-size:12px;color:var(--mut)}.pfacts dd{margin:0;font-size:18px;font-weight:750}
+.pb{padding:16px 20px;overflow:auto;flex:1}
+.pb h3{font-size:15px;font-weight:700;margin-bottom:8px}
+#picked{display:grid;gap:8px}
+.pk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px;border-radius:12px;background:#ffffff0a;border:1px solid transparent}
+.pk.on{border-color:var(--acc)}
+.pk b{font-size:16px}.pk span{font-size:12px;color:var(--mut);grid-column:1}
+.pk button{grid-row:1/3;grid-column:2;min-height:40px;padding:0 12px;border-radius:10px;background:#ffffff14;font-size:13px}
+.pk button:hover{background:#ffffff24}
+.empty{color:var(--mut);font-size:14px;margin:0}
+.keys{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin-top:14px}
+.keys i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.pf{padding:16px 20px 20px;border-top:1px solid var(--line)}
+#sum{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin-bottom:12px}
+#sum b{color:var(--ink);font-size:20px}
+.cta{width:100%;min-height:54px;border-radius:14px;background:var(--acc);color:#fff;font-weight:800;font-size:17px}
+.cta:disabled{opacity:.35;cursor:not-allowed}
+#note{font-size:12px;color:#ff8a7a;min-height:16px;margin:8px 0 0}
+@media (max-width:760px){#panel{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:50svh;overflow:auto;display:block;transform:translateY(calc(100% + 20px))}.pb{overflow:visible}.ph{padding:14px 16px 10px}.pf{position:sticky;bottom:0;background:#121115}#pName{font-size:26px}}
+</style>
+<aside id="panel" aria-live="polite">
+ <div class="ph">
+  <span class="ptag" id="pTag">Standard</span>
+  <h2 id="pName">-</h2>
+  <p id="pWhere"></p>
+  <dl class="pfacts"><div><dt>Fare per seat</dt><dd id="pPrice">-</dd></div><div><dt>Seats left</dt><dd id="pLeft">-</dd></div></dl>
+ </div>
+ <div class="pb">
+  <h3>Your seats</h3>
+  <div id="picked"><p class="empty">Tap seats inside the car. Up to 4 seats.</p></div>
+  <div class="keys"><span><i style="background:#2f5fb5"></i>Economy</span><span><i style="background:#0f7d80"></i>Business</span><span><i style="background:#55555c"></i>Taken</span><span><i style="background:#ffc14d"></i>Yours</span></div>
+ </div>
+ <div class="pf">
+  <div id="sum"><span id="sumN">0 seats</span><b id="sumP">$0</b></div>
+  <button class="cta" id="buy" disabled>Book seats</button>
+  <p id="note"></p>
+ </div>
+</aside>
+
+<style>
+section.band{padding:88px 0;border-top:1px solid var(--line)}
+.band h2{font-size:clamp(32px,4.4vw,52px);font-weight:850}
+.band .lead{color:var(--mut);font-size:17px;margin:12px 0 36px;max-width:620px}
+.times{display:grid;gap:10px}
+.tm{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:20px;align-items:center;padding:18px 20px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.tm.on{border-color:var(--acc)}
+.tm h3{font-size:24px;font-weight:850}.tm h3 small{font-size:15px;color:var(--mut);font-weight:600;margin:0 10px}
+.tm p{margin:4px 0 0;color:var(--mut);font-size:14px}
+.tm .fare{text-align:right;font-size:14px;color:var(--mut)}.tm .fare b{display:block;color:var(--ink);font-size:18px}
+.tm button{min-height:46px;padding:0 18px;border-radius:12px;background:var(--ink);color:#0d0c10;font-weight:750}
+.tm button:disabled{background:#ffffff14;color:var(--mut);cursor:not-allowed}
+@media (max-width:600px){.tm{grid-template-columns:minmax(0,1fr) auto}.tm button{grid-column:1/-1}}
+</style>
+<section class="band" id="times">
+ <div class="wrap">
+  <h2>Seoul (ICN) → Los Angeles (LAX)</h2>
+  <p class="lead">Pick a flight and the 3D cabin above updates its seat availability. Flights and fares are sample data.</p>
+  <div class="times" id="timeList"></div>
+ </div>
+</section>
+
+<style>
+.route{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;margin-top:8px}
+.route::before{content:"";position:absolute;left:10%;right:10%;top:13px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--acc),#9cbcff)}
+.st{text-align:center;position:relative}
+.st i{display:block;width:30px;height:30px;margin:0 auto 12px;border-radius:50%;background:var(--bg);border:4px solid var(--acc)}
+.st b{display:block;font-size:20px}.st span{color:var(--mut);font-size:14px}
+@media (max-width:600px){.st b{font-size:15px}.st span{font-size:12px}}
+</style>
+<section class="band" id="route">
+ <div class="wrap">
+  <h2>11 hours, nonstop</h2>
+  <p class="lead">Times for flight AE 101, local time at each point.</p>
+  <div class="route" id="routeRow"></div>
+ </div>
+</section>
+
+<style>
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.fact{padding:22px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.fact b{display:block;font-size:clamp(30px,3.6vw,46px);font-weight:850;line-height:1}
+.fact span{color:var(--mut);font-size:14px;display:block;margin-top:10px}
+@media (max-width:760px){.facts{grid-template-columns:1fr 1fr}}
+footer{padding:48px 0 64px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px}footer b{color:var(--ink)}
+</style>
+<section class="band" id="cabin">
+ <div class="wrap">
+  <h2>The aircraft above, by the numbers</h2>
+  <p class="lead">Counted straight from the 3D model on this page.</p>
+  <div class="facts"><div class="fact"><b id="fCars">-</b><span>Cabins</span></div><div class="fact"><b id="fSeats">-</b><span>Seats</span></div><div class="fact"><b>1-2-1</b><span>Business layout, every seat on an aisle</span></div><div class="fact"><b>2-4-2</b><span>Economy layout</span></div></div>
+ </div>
+</section>
+<footer><div class="wrap"><span><b>AERA AIR</b> is a fictional airline</span><span>Concept demo by <a href="https://perigee-one.vercel.app" style="color:inherit"><b>Perigee Studio</b></a> · <a href="https://perigee-one.vercel.app" style="color:inherit">more work</a> · theoperigee@gmail.com</span></div></footer>
+
+<style>
+#modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#000a;backdrop-filter:blur(6px);padding:16px}
+#modal[hidden]{display:none}
+.mbox{width:min(440px,100%);background:#141317;border:1px solid var(--line);border-radius:22px;padding:26px}
+.mbox h2{font-size:26px;font-weight:850}
+.mrows{margin:18px 0;display:grid;gap:10px}
+.mrows div{display:flex;justify-content:space-between;gap:16px;font-size:15px}.mrows span{color:var(--mut)}
+.mrows .tot{border-top:1px solid var(--line);padding-top:12px;font-size:18px;font-weight:800}
+.mbtn{display:flex;gap:10px}.mbtn button{flex:1;min-height:52px;border-radius:14px;font-weight:750}
+.ghost{background:#ffffff12}
+.ticket{margin-top:16px;border-radius:18px;background:var(--ink);color:#0d0c10;padding:20px}
+.ticket h3{font-size:22px;font-weight:850}.ticket p{margin:4px 0 0;font-size:13px;color:#4a4642}
+.mnote{font-size:12px;color:var(--mut);margin:14px 0 0}
+</style>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+ <div class="mbox" id="mStep1"><h2 id="mTitle">Review booking</h2><div class="mrows" id="mRows"></div><div class="mbtn"><button class="ghost" id="mCancel">Cancel</button><button class="cta" id="mPay">Pay now</button></div><p class="mnote">Demo only · no real payment is made.</p></div>
+ <div class="mbox" id="mStep2" hidden><h2>You’re booked!</h2><div class="ticket"><h3 id="tkTitle"></h3><p id="tkSeats"></p><p id="tkTime"></p></div><div class="mbtn" style="margin-top:16px"><button class="ghost" id="mDone">Close</button></div><p class="mnote">Demo screen · no real boarding pass is issued.</p></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const won=n=>'$'+n.toLocaleString('en-US');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile=matchMedia('(max-width:760px), (pointer:coarse)').matches;
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const FARE={first:3980,std:890};
+const TIMES=[{d:'10:30',a:'06:35',no:'101',open:true},{d:'14:10',a:'10:15',no:'103',open:true},{d:'19:40',a:'15:45',no:'105',open:true},{d:'22:20',a:'18:25',no:'107',open:false}];
+let trip=0;
+const STOPS=[['ICN','10:30 KST'],['Climb','10:55'],['Pacific','15:00'],['Descent','05:50 PDT'],['LAX','06:35 PDT']];
+$('#routeRow').innerHTML=STOPS.map(([n,t])=>`<div class="st"><i></i><b>${n}</b><span>${t}</span></div>`).join('');
+function renderTimes(){$('#timeList').innerHTML=TIMES.map((t,i)=>`<div class="tm${i===trip?' on':''}"><div><h3>${t.d}<small>→</small>${t.a}</h3><p>AE ${t.no} · ICN → LAX · arrives same day · ${t.open?'Seats available':'Sold out'}</p></div><div class="fare">Economy from<b>${won(FARE.std)}</b></div><button data-t="${i}" ${t.open?'':'disabled'}>${t.open?'View seats':'Sold out'}</button></div>`).join('')}
+renderTimes();
+
+if(!window.THREE){$('#load p').textContent='Could not load the 3D engine. Please refresh.'}else init();
+
+function init(){
+const T=THREE;const stage=$('#stage'),canvas=$('#c');
+const renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:2));
+const scene=new T.Scene();const camera=new T.PerspectiveCamera(40,1,.1,3000);
+function cnv(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);return c}
+const sky=new T.CanvasTexture(cnv(16,512,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#1c2140');gr.addColorStop(.3,'#4a3a66');gr.addColorStop(.42,'#c0607a');gr.addColorStop(.48,'#ffb36b');gr.addColorStop(.5,'#ffd59a');gr.addColorStop(.52,'#6a4a50');gr.addColorStop(1,'#2a2a2a');g.fillStyle=gr;g.fillRect(0,0,w,h)}));
+scene.add(new T.Mesh(new T.SphereGeometry(1500,32,16),new T.MeshBasicMaterial({map:sky,side:T.BackSide,fog:false,depthWrite:false})));
+scene.fog=new T.Fog('#c98a7c',120,900);renderer.setClearColor('#c98a7c');
+scene.add(new T.HemisphereLight('#ffd6b8','#3a3046',.75));
+const sun=new T.DirectionalLight('#ffc48a',1);sun.position.set(-200,60,-300);scene.add(sun);
+const sunGlow=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cnv(128,128,(g)=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,240,210,1)');gr.addColorStop(.15,'rgba(255,200,140,.8)');gr.addColorStop(1,'rgba(255,150,100,0)');g.fillStyle=gr;g.fillRect(0,0,128,128)})),fog:false,depthWrite:false,transparent:true,blending:T.AdditiveBlending}));sunGlow.scale.set(380,380,1);sunGlow.position.set(-700,90,-1050);scene.add(sunGlow);
+const M=(c,o={})=>new T.MeshLambertMaterial(Object.assign({color:c},o));
+
+/* ---------- sky & clouds ---------- */
+scene.fog.color.set('#e9b99a');scene.fog.near=300;scene.fog.far=1600;renderer.setClearColor('#e9b99a');
+const puff=new T.CanvasTexture(cnv(128,128,(g)=>{const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.95)');gr.addColorStop(.5,'rgba(255,244,236,.55)');gr.addColorStop(1,'rgba(255,240,230,0)');g.fillStyle=gr;g.fillRect(0,0,128,128)}));
+const CL=[];
+function cloudLayer(n,y,spread,size,seed,op){const r=rng(seed);const p=[];for(let i=0;i<n;i++){const cx=-spread+r()*2*spread,cz=-spread+r()*2*spread;const k=3+Math.floor(r()*5);for(let j=0;j<k;j++)p.push(cx+(r()-.5)*40,y+(r()-.5)*8,cz+(r()-.5)*40)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));const m=new T.PointsMaterial({map:puff,size,transparent:true,opacity:op,depthWrite:false,color:'#fff3ea'});const pts=new T.Points(g,m);scene.add(pts);CL.push({pts,spread});return pts}
+cloudLayer(mobile?160:260,-60,900,70,8,.9);cloudLayer(mobile?60:110,-25,900,46,9,.75);cloudLayer(40,40,1100,90,10,.45);
+const sea=new T.Mesh(new T.PlaneGeometry(4000,4000),new T.MeshBasicMaterial({color:'#c98f86',fog:true}));sea.rotation.x=-Math.PI/2;sea.position.y=-90;scene.add(sea);
+/* ---------- aircraft ---------- */
+const R=2.9,FL=46,FY=-1.0;
+const carX=i=>[16.5,4.5,-11][i];
+const zoneSpan=[[22,11],[10,-1],[-1.5,-21]];
+function shellTex(){return new T.CanvasTexture(cnv(1024,2048,(g,w,h)=>{g.fillStyle='#f4f5f7';g.fillRect(0,0,w,h);
+ const U=th=>(th+40)/260*w;/* theta deg -> canvas x */
+ g.fillStyle='#1d3f8f';g.fillRect(U(8),0,U(14)-U(8),h);g.fillRect(U(166),0,U(172)-U(166),h);
+ g.fillStyle='#e8573f';g.fillRect(U(14),0,U(16)-U(14),h);g.fillRect(U(164),0,U(166)-U(164),h);
+ for(let y=h*.06;y<h*.88;y+=h/FL*.86){[-4,184].forEach(th=>{const cx=U(th);g.fillStyle='#2a2f3a';g.beginPath();g.roundRect?g.roundRect(cx-24,y-11,48,22,9):g.rect(cx-24,y-11,48,22);g.fill();g.clearRect(cx-19,y-7,38,14)})}}))}
+const st=shellTex();
+const shellMat=new T.MeshLambertMaterial({map:st,side:T.DoubleSide,alphaTest:.5,transparent:false});
+const shellGeo=new T.CylinderGeometry(R,R,FL,64,1,true,-40*Math.PI/180,260*Math.PI/180);shellGeo.rotateZ(-Math.PI/2);
+const shell=new T.Mesh(shellGeo,shellMat);scene.add(shell);
+const roofGeo=new T.CylinderGeometry(R,R,FL,24,1,true,220*Math.PI/180,100*Math.PI/180);roofGeo.rotateZ(-Math.PI/2);
+const roof=new T.Mesh(roofGeo,new T.MeshLambertMaterial({color:'#eef0f3',side:T.DoubleSide}));roof.visible=false;scene.add(roof);const roofs=[roof,roof,roof];
+const white=M('#f4f5f7');
+const nose=new T.Mesh(new T.SphereGeometry(R,40,24,0,Math.PI*2,0,Math.PI/2),white);nose.scale.set(1,2.4,1);nose.rotation.z=-Math.PI/2;nose.position.x=FL/2;scene.add(nose);
+const cock=new T.Mesh(new T.SphereGeometry(R*1.005,40,10,Math.PI*1.2,Math.PI*.6,Math.PI*.18,Math.PI*.12),M('#1b2233'));cock.scale.copy(nose.scale);cock.rotation.copy(nose.rotation);cock.position.copy(nose.position);scene.add(cock);
+const tailGeo=new T.CylinderGeometry(R,.5,16,40,1,true);tailGeo.rotateZ(Math.PI/2);const tail=new T.Mesh(tailGeo,new T.MeshLambertMaterial({color:'#f4f5f7',side:T.DoubleSide}));tail.position.set(-FL/2-8,.9,0);tail.rotation.z=-.08;scene.add(tail);
+function fin(pts,th,mat){const sh=new T.Shape(pts.map(p=>new T.Vector2(p[0],p[1])));const g=new T.ExtrudeGeometry(sh,{depth:th,bevelEnabled:false});g.translate(0,0,-th/2);return new T.Mesh(g,mat)}
+const blue=M('#1d3f8f'),grey=M('#d9dce2');
+const vfin=fin([[0,0],[-7,0],[-11,9.5],[-7.5,9.5]],.5,blue);vfin.position.set(-FL/2-4,R-.4,0);scene.add(vfin);
+[-1,1].forEach(sd=>{const w=fin([[0,0],[-8,0],[-14,17],[-11,17]],.55,grey);w.rotation.x=sd*Math.PI/2;w.position.set(4,-1.6,sd*R*.9);w.rotation.y=0;scene.add(w);
+ const hs=fin([[0,0],[-4,0],[-7,6.5],[-5.4,6.5]],.3,grey);hs.rotation.x=sd*Math.PI/2;hs.position.set(-FL/2-6,.9,sd*.6);scene.add(hs);
+ const eng=new T.Mesh(new T.CylinderGeometry(1.25,1.05,5.2,28),M('#e3e6ea'));eng.rotation.z=Math.PI/2;eng.position.set(2.2,-3.1,sd*7.5);scene.add(eng);
+ const inl=new T.Mesh(new T.CylinderGeometry(1.0,1.0,.2,28),M('#2a2f3a'));inl.rotation.z=Math.PI/2;inl.position.set(4.85,-3.1,sd*7.5);scene.add(inl)});
+/* cabin floor */
+const floorM=M('#47506a');const carHit=[];
+zoneSpan.forEach(([a,b],i)=>{const f=new T.Mesh(new T.BoxGeometry(a-b,.1,2*Math.sqrt(R*R-FY*FY)-.1),i===0?M('#3b3446'):floorM);f.position.set((a+b)/2,FY,0);f.userData.car=i;scene.add(f);carHit.push(f);
+ const hit=new T.Mesh(new T.BoxGeometry(a-b,2*R,2*R),new T.MeshBasicMaterial({visible:false}));hit.position.set((a+b)/2,0,0);hit.userData.car=i;scene.add(hit);carHit.push(hit)});
+[11,-1.2].forEach(x=>{const wl=new T.Mesh(new T.BoxGeometry(.12,2.6,4.2),M('#d7d3cf'));wl.position.set(x,FY+1.3,0);scene.add(wl)});
+const cars=[{name:'Business',kind:'Lie-flat 1-2-1',first:true},{name:'Economy · front',kind:'2-4-2',first:false},{name:'Economy · rear',kind:'2-4-2',first:false}];
+const cars3=cars;
+/* seats */
+function seatGeometry(){const a=new T.BoxGeometry(.5,.14,.5).toNonIndexed();a.translate(0,.45,0);const b=new T.BoxGeometry(.5,.75,.12).toNonIndexed();b.translate(0,.88,-.22);const arm=new T.BoxGeometry(.06,.25,.45).toNonIndexed();arm.translate(-.26,.62,0);
+ const g=new T.BufferGeometry();const cat=k=>{const o=[a,b,arm].map(x=>Array.from(x.attributes[k].array));return new T.Float32BufferAttribute([].concat(...o),3)};g.setAttribute('position',cat('position'));g.setAttribute('normal',cat('normal'));return g}
+const SEATS=[];let rowNo=1;
+{const cols=[['A',-1.8],['D',-.42],['G',.42],['K',1.8]];for(let r=0;r<5;r++){const x=20.6-r*1.95;for(const[cl,z]of cols)SEATS.push({car:0,row:rowNo,col:cl,x,z,fwd:true,win:cl==='A'||cl==='K',first:true,sc:1.55});rowNo++}}
+rowNo=20;{const cols=[['A',-2.05],['C',-1.55],['D',-.78],['E',-.26],['F',.26],['G',.78],['H',1.55],['K',2.05]];
+ [[0,1],[1,2]].forEach(([zi])=>{const[a,b]=zoneSpan[zi+1];const n=Math.floor((a-b-.6)/.84);for(let r=0;r<n;r++){const x=a-.6-r*.84;for(const[cl,z]of cols)SEATS.push({car:zi+1,row:rowNo,col:cl,x,z,fwd:true,win:cl==='A'||cl==='K',first:false,sc:1});rowNo++}})}
+const seatMesh=new T.InstancedMesh(seatGeometry(),new T.MeshLambertMaterial({color:'#ffffff'}),SEATS.length);
+{const o=new T.Object3D();SEATS.forEach((s,i)=>{o.position.set(s.x,FY+.05,s.z);o.rotation.set(0,Math.PI/2,0);o.scale.set(s.sc,s.sc>1?1.1:1,s.sc>1?1.9:1);o.updateMatrix();seatMesh.setMatrixAt(i,o.matrix)})}
+scene.add(seatMesh);
+$('#fCars').textContent=cars.length;$('#fSeats').textContent=SEATS.length;
+const C={fwd:new T.Color('#2f5fb5'),rev:new T.Color('#2f5fb5'),ffwd:new T.Color('#0f7d80'),frev:new T.Color('#0f7d80'),sold:new T.Color('#5a5c66'),sel:new T.Color('#ffc14d'),hov:new T.Color('#ffffff')};
+let sold=new Set(),picked=[],hoverI=-1,focusSeat=-1;
+function soldFor(t){const r=rng(t*733+5);const s=new Set();SEATS.forEach((x,i)=>{if(r()<(x.first?.4:.58))s.add(i)});return s}
+function colorSeats(){SEATS.forEach((s,i)=>{let c=s.first?C.ffwd:C.fwd;if(sold.has(i))c=C.sold;if(picked.includes(i))c=C.sel;let cc=c.clone();if(i===hoverI&&!sold.has(i))cc.lerp(C.hov,.45);seatMesh.setColorAt(i,cc)});seatMesh.instanceColor.needsUpdate=true}
+sold=soldFor(trip);colorSeats();
+
+/* ---------- camera / modes ---------- */
+const target=new T.Vector3(0,0,0);
+const goal={r:mobile?95:72,phi:.82,theta:.9},cur={r:200,phi:.5,theta:2};
+let mode='orbit',fly=null,auto=!reduce,idleT=0,carSel=-1,pov=null,look={yaw:0,pitch:0};const curLook=target.clone();
+function orbPos(o,t=target){return new T.Vector3(t.x+o.r*Math.sin(o.phi)*Math.sin(o.theta),t.y+o.r*Math.cos(o.phi),t.z+o.r*Math.sin(o.phi)*Math.cos(o.theta))}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);resize();
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function flyTo(pos,lk,fov,next,dur=1.7){fly={from:camera.position.clone(),to:pos,fl:curLook.clone(),tl:lk,f0:camera.fov,f1:fov,t0:performance.now(),dur:reduce?1:dur*1000,arc:Math.min(25,camera.position.distanceTo(pos)*.15),next};mode='fly'}
+function carView(c){const x=carX(c);const narrow=camera.aspect<1;return{pos:new T.Vector3(x-(narrow?1:2),FY+(narrow?26:15),narrow?6:8),look:new T.Vector3(x,FY,0)}}
+function enterCar(c){carSel=c;roofs.forEach(r=>r.visible=false);const v=carView(c);flyTo(v.pos,v.look,40,'car');stage.classList.add('inside');$('#outBtn').hidden=false;$('#panel').classList.add('open');auto=false;fillPanel();markCars()}
+function exitAll(){stage.classList.remove('pov');focusSeat=-1;carSel=-1;roofs.forEach(r=>r.visible=false);stage.classList.remove('inside');$('#outBtn').hidden=true;$('#panel').classList.remove('open');flyTo(orbPos(goal),target.clone(),40,'orbit',1.6);idleT=performance.now();markCars()}
+function seatPov(i){stage.classList.add('pov');const s=SEATS[i];focusSeat=i;roofs[s.car].visible=true;const wz=s.z<0?-1:1;const pos=new T.Vector3(s.x+(s.first?.3:-.15),FY+(s.first?1.25:1.15),s.z*(s.win?(s.first?1.08:.93):.8));const lk=new T.Vector3(s.x-2.5,FY+.6,wz*12);pov={pos,base:lk};look={yaw:0,pitch:0};flyTo(pos,lk,62,'seat',1.6);fillPanel()}
+function backToCar(){stage.classList.remove('pov');if(carSel<0)return;roofs.forEach(r=>r.visible=false);focusSeat=-1;const v=carView(carSel);flyTo(v.pos,v.look,40,'car',1.3);fillPanel()}
+$('#outBtn').onclick=()=>{mode==='seat'?backToCar():exitAll()};
+$('#cars').innerHTML=cars.map((c,i)=>`<button data-c="${i}">${c.name}<span>${c.kind}</span></button>`).join('');
+function markCars(){document.querySelectorAll('#cars button').forEach(b=>b.setAttribute('aria-current',String(+b.dataset.c===carSel)))}
+$('#cars').onclick=e=>{const b=e.target.closest('button');if(b)enterCar(+b.dataset.c)};
+$('#timeList').onclick=e=>{const b=e.target.closest('button[data-t]');if(!b)return;trip=+b.dataset.t;renderTimes();const t=TIMES[trip];$('#tripTxt').textContent=`Fri, Apr 9 · ${t.d} · AE ${t.no}`;sold=soldFor(trip);picked=picked.filter(i=>!sold.has(i));colorSeats();if(carSel>=0)fillPanel();stage.scrollIntoView({behavior:reduce?'auto':'smooth'})};
+
+/* ---------- panel ---------- */
+const label=i=>{const s=SEATS[i];return`Seat ${s.row}${s.col}`};
+function fillPanel(){const c=cars[carSel];if(!c)return;$('#pTag').textContent=c.kind;$('#pName').textContent=c.name;
+ const n=SEATS.filter((s,i)=>s.car===carSel&&!sold.has(i)).length;$('#pLeft').textContent=n;$('#pPrice').textContent=won(c.first?FARE.first:FARE.std);
+ $('#pWhere').textContent=mode==='seat'||focusSeat>=0?`Now showing the view from ${label(focusSeat)}`:(c.first?'1-2-1 · lie-flat, direct aisle access':'2-4-2 · window pairs on both sides');
+ $('#picked').innerHTML=picked.length?picked.map(i=>{const s=SEATS[i];return`<div class="pk${i===focusSeat?' on':''}"><b>${label(i)}</b><span>${s.win?'Window':'Aisle/middle'} · ${s.first?'Business':'Economy'}${!s.first&&s.x<6&&s.x>-2?' · over the wing':''}</span><button data-v="${i}">${i===focusSeat?'Back to map':'Sit here'}</button></div>`}).join(''):'<p class="empty">Tap seats inside the car. Up to 4 seats.</p>';
+ const tot=picked.reduce((a,i)=>a+(SEATS[i].first?FARE.first:FARE.std),0);$('#sumN').textContent=picked.length+(picked.length===1?' seat':' seats');$('#sumP').textContent=won(tot);$('#buy').disabled=!picked.length;$('#outBtn').textContent=mode==='seat'||focusSeat>=0?'← Seat map':'← Whole train'}
+$('#picked').onclick=e=>{const b=e.target.closest('button[data-v]');if(!b)return;const i=+b.dataset.v;if(i===focusSeat)backToCar();else{carSel=SEATS[i].car;markCars();seatPov(i)}};
+function toggleSeat(i){if(sold.has(i)){$('#note').textContent='That seat is already taken.';return}const k=picked.indexOf(i);if(k>=0)picked.splice(k,1);else{if(picked.length>=4){$('#note').textContent='You can book up to 4 seats at once.';return}picked.push(i)}$('#note').textContent='';colorSeats();fillPanel()}
+$('#buy').onclick=()=>{const t=TIMES[trip];const tot=picked.reduce((a,i)=>a+(SEATS[i].first?FARE.first:FARE.std),0);
+ $('#mRows').innerHTML=[['Flight',`AE ${t.no} · ${t.d} → ${t.a}`],['Route','ICN → LAX'],['Seats',picked.map(label).join(', ')]].map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('')+`<div class="tot"><span>Total</span><b>${won(tot)}</b></div>`;$('#mStep1').hidden=false;$('#mStep2').hidden=true;$('#modal').hidden=false};
+const closeM=()=>{$('#modal').hidden=true};$('#mCancel').onclick=closeM;$('#mDone').onclick=closeM;$('#modal').onclick=e=>{if(e.target.id==='modal')closeM()};
+$('#mPay').onclick=()=>{const t=TIMES[trip];$('#tkTitle').textContent='ICN → LAX';$('#tkSeats').textContent=picked.map(label).join(' · ');$('#tkTime').textContent=`AE ${t.no} · Fri, Apr 9 · ${t.d} · Boarding 40 min before`;$('#mStep1').hidden=true;$('#mStep2').hidden=false};
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#modal').hidden)closeM();else if(mode==='seat')backToCar();else if(carSel>=0)exitAll()}});
+
+/* ---------- input ---------- */
+const ray=new T.Raycaster(),ndc=new T.Vector2();
+function cast(x,y){const r=canvas.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera)}
+function pickSeat(x,y){cast(x,y);const h=ray.intersectObject(seatMesh,false)[0];return h&&SEATS[h.instanceId].car===carSel?h.instanceId:-1}
+function pickCar(x,y){cast(x,y);const h=ray.intersectObjects(carHit,false)[0];return h?h.object.userData.car:-1}
+const ptrs=new Map();let down=null,moved=false,hov=null;const tip=$('#tip');
+canvas.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});down={x:e.clientX,y:e.clientY};moved=false;try{canvas.setPointerCapture(e.pointerId)}catch(_){}});
+canvas.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)){if(e.pointerType==='mouse')hov={x:e.clientX,y:e.clientY};return}const p=ptrs.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)moved=true;if(!moved)return;auto=false;idleT=performance.now();
+ if(mode==='orbit'){goal.theta-=dx*.005;if(e.pointerType==='mouse')goal.phi=Math.min(1.4,Math.max(.25,goal.phi-dy*.004))}else if(mode==='seat'){look.yaw=Math.max(-1.4,Math.min(1.4,look.yaw-dx*.004));look.pitch=Math.max(-.4,Math.min(.4,look.pitch+dy*.003))}});
+function up(e){const was=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);if(!was||moved||e.type!=='pointerup'||mode==='fly')return;
+ if(mode==='car'){const i=pickSeat(e.clientX,e.clientY);if(i>=0){toggleSeat(i);return}const c=pickCar(e.clientX,e.clientY);if(c>=0&&c!==carSel)enterCar(c)}
+ else if(mode==='orbit'){const c=pickCar(e.clientX,e.clientY);if(c>=0)enterCar(c)}}
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('pointerleave',()=>{hov=null;tip.style.opacity=0;if(hoverI>=0){hoverI=-1;colorSeats()}});
+
+/* ---------- loop ---------- */
+let last=performance.now(),visible=true;new IntersectionObserver(es=>{visible=es[0].isIntersecting}).observe(stage);
+const lerp=(a,b,t)=>a+(b-a)*t;const SPEED=reduce?0:60;
+function frame(now){requestAnimationFrame(frame);if(!visible||document.hidden){last=now;return}const dt=Math.min(.05,(now-last)/1000);last=now;
+ const dx=SPEED*dt;
+ CL.forEach(c=>{c.pts.position.x-=dx*(c===CL[2]?.3:1);if(c.pts.position.x<-c.spread)c.pts.position.x+=c.spread});const bob=Math.sin(now/1400)*.25;
+ if(mode==='orbit'){if(!auto&&!reduce&&now-idleT>9000&&carSel<0)auto=true;if(auto)goal.theta+=dt*.06;const k=1-Math.pow(.02,dt);cur.r=lerp(cur.r,goal.r,k);cur.phi=lerp(cur.phi,goal.phi,k);cur.theta=lerp(cur.theta,goal.theta,k);camera.position.copy(orbPos(cur));curLook.copy(target);camera.lookAt(curLook)}
+ else if(mode==='fly'){const t=Math.min(1,(now-fly.t0)/fly.dur),e=ease(t);camera.position.lerpVectors(fly.from,fly.to,e);camera.position.y+=Math.sin(Math.PI*e)*fly.arc;curLook.lerpVectors(fly.fl,fly.tl,e);camera.lookAt(curLook);camera.fov=lerp(fly.f0,fly.f1,e);camera.updateProjectionMatrix();if(t>=1){mode=fly.next;if(mode==='orbit')Object.assign(cur,goal);fillPanel()}}
+ else if(mode==='seat'){const b=pov.base.clone().sub(pov.pos);const yaw=Math.atan2(b.x,b.z)+look.yaw,pitch=Math.atan2(b.y,Math.hypot(b.x,b.z))+look.pitch;const tg=new T.Vector3(pov.pos.x+Math.cos(pitch)*Math.sin(yaw)*10,pov.pos.y+Math.sin(pitch)*10,pov.pos.z+Math.cos(pitch)*Math.cos(yaw)*10);curLook.lerp(tg,1-Math.pow(.001,dt));camera.position.copy(pov.pos);camera.position.y+=Math.sin(now/90)*.006;camera.lookAt(curLook)}
+ if(hov){if(mode==='car'){const i=pickSeat(hov.x,hov.y);if(i!==hoverI){hoverI=i;colorSeats()}canvas.style.cursor=i>=0?'pointer':'';if(i>=0){const s=SEATS[i];const r=stage.getBoundingClientRect();tip.innerHTML=`<b>${label(i)}</b>${sold.has(i)?'Taken':`${s.win?'Window':'Aisle/middle'}`}`;tip.style.left=hov.x-r.left+'px';tip.style.top=hov.y-r.top+'px';tip.style.opacity=1}else tip.style.opacity=0}
+  else if(mode==='orbit'){const c=pickCar(hov.x,hov.y);canvas.style.cursor=c>=0?'pointer':'';if(c>=0){const r=stage.getBoundingClientRect();tip.innerHTML=`<b>${cars[c].name}</b>${cars[c].kind} · tap to look inside`;tip.style.left=hov.x-r.left+'px';tip.style.top=hov.y-r.top+'px';tip.style.opacity=1}else tip.style.opacity=0}else tip.style.opacity=0;hov=null}
+ renderer.render(scene,camera)}
+camera.position.copy(orbPos(cur));camera.lookAt(target);requestAnimationFrame(frame);
+setTimeout(()=>$('#load').classList.add('done'),250);
+window.__demo={enterCar,toggleSeat,seatPov,SEATS,sold:()=>sold,exitAll};
+}
+}
+</script>
+</body>
+</html>
