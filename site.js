@@ -1,0 +1,183 @@
+/* Aera Air: a widebody above the clouds at sunset, Seoul to Los Angeles.
+   The cabin floor is y = 0, the nose points to +x. The aircraft holds still
+   and the cloud deck slides under it. */
+import * as THREE from 'three';
+import { venue } from './venue/engine.js';
+
+const V3 = THREE.Vector3;
+const R = 2.95, CY = 1.4, X0 = -24, X1 = 19; // fuselage radius, axis height, cabin ends
+const SILL = 0.88, HEAD = 1.62;                // window band
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- a shell of the fuselage between two angles (0 = belly) ---------- */
+function shell(x0, x1, a0, a1, segs = 40) {
+  const pos = [], idx = [], nx = 2, n = segs;
+  for (let i = 0; i < nx; i++) {
+    const x = i ? x1 : x0;
+    for (let j = 0; j <= n; j++) { const a = a0 + ((a1 - a0) * j) / n; pos.push(x, CY - R * Math.cos(a), R * Math.sin(a)); }
+  }
+  for (let j = 0; j < n; j++) { const p = j, q = j + 1, r = n + 1 + j + 1, t = n + 1 + j; idx.push(p, r, q, p, t, r); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const angleAt = (y) => Math.acos((CY - y) / R);
+
+function sky(group, sun) {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSun: { value: sun } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: `uniform vec3 uSun; varying vec3 vD;
+      void main(){
+        float h = vD.y;
+        vec3 col = mix(vec3(1.0,0.62,0.38), vec3(0.55,0.5,0.75), smoothstep(-0.02, 0.18, h));
+        col = mix(col, vec3(0.16,0.2,0.42), smoothstep(0.18, 0.8, h));
+        float s = max(dot(vD, normalize(uSun)), 0.0);
+        col += vec3(1.0,0.6,0.32) * pow(s, 10.0) * 0.8 + vec3(1.0,0.9,0.7) * pow(s, 700.0) * 8.0;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  group.add(new THREE.Mesh(new THREE.SphereGeometry(2600, 48, 24), mat));
+}
+
+/* ---------- the cloud deck: layered noise lit from the low sun ---------- */
+function clouds(group, sun, uniforms) {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uTime: uniforms.uTime, uSun: { value: sun } },
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vW;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+        return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ float a = 0.5, s = 0.; for (int i = 0; i < 6; i++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
+      void main(){
+        vec2 p = vW.xz / 420. + vec2(uTime * 0.05, 0.);
+        float d = fbm(p), d2 = fbm(p + vec2(0.03, 0.02));
+        float cover = smoothstep(0.42, 0.66, d);
+        float shade = clamp((d - d2) * 9. + 0.5, 0., 1.);
+        vec3 lit = mix(vec3(0.34,0.28,0.44), vec3(1.0,0.72,0.52), shade) * (0.75 + 0.35 * cover);
+        float dist = length(vW.xz);
+        float fade = 1. - smoothstep(900., 2400., dist);
+        vec3 haze = vec3(0.9,0.6,0.5);
+        vec3 col = mix(lit, haze, smoothstep(300., 2200., dist) * 0.8);
+        gl_FragColor = vec4(col, (0.12 + 0.88 * cover) * fade);
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), mat); m.position.y = -140; group.add(m);
+  const m2 = m.clone(); m2.material = mat.clone(); m2.material.uniforms = { uTime: uniforms.uTime, uSun: { value: sun } }; m2.position.y = -320; m2.scale.setScalar(1.4); group.add(m2);
+}
+
+function wing(side, white, M, group) {
+  const s = side, shape = new THREE.Shape();
+  shape.moveTo(0, 0); shape.lineTo(-6, 27); shape.lineTo(-9.2, 27.6); shape.lineTo(-11.5, 0); shape.lineTo(0, 0);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.5, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 2 });
+  g.rotateX(Math.PI / 2 * s); // lie flat, spanning toward ±z
+  const w = new THREE.Mesh(g, white); w.position.set(-0.5, -0.9, s * 2.2); w.rotation.z = 0.04; w.rotation.x += s * -0.09; w.castShadow = true; group.add(w);
+  const nac = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.25, 6.2, 32, 1, true).rotateZ(Math.PI / 2), white); nac.material = new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide });
+  nac.position.set(-0.5, -2.4, s * 9.6); nac.castShadow = true; group.add(nac);
+  const fan = new THREE.Mesh(new THREE.CircleGeometry(1.3, 32).rotateY(Math.PI / 2), M.roof); fan.position.set(2.5, -2.4, s * 9.6); group.add(fan);
+  const pylon = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 0.35), white); pylon.position.set(-1.2, -1.5, s * 9.6); group.add(pylon);
+}
+
+function build(ctx) {
+  const { group, out, P, M, scene, lite } = ctx;
+  const uniforms = { uTime: { value: 0 } };
+  const sun = new V3(0.9, 0.08, -0.42).normalize();
+  sky(group, sun); clouds(group, sun, uniforms);
+  scene.fog = null;
+
+  const white = new THREE.MeshStandardMaterial({ color: '#f1f2f4', roughness: 0.32, metalness: 0.2, side: THREE.DoubleSide });
+  const liner = new THREE.MeshStandardMaterial({ color: '#a9a7a3', roughness: 0.8, side: THREE.DoubleSide });
+  const carpet = new THREE.MeshStandardMaterial({ color: '#2f3848', roughness: 0.95 });
+  const upper = new THREE.Group(); group.add(upper);
+  const add = (geo, mat, parent = group) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+
+  // lower fuselage up to the window sill, always drawn
+  const aS = angleAt(SILL), aH = angleAt(HEAD);
+  add(shell(X0, X1, -aS, aS, 48), white);
+  add(shell(X0, X1, -aS, aS, 48).scale(1, 1, 0.985).translate(0, 0.03, 0), liner);
+  add(new THREE.BoxGeometry(X1 - X0, 0.06, 2 * Math.sqrt(R * R - CY * CY) - 0.1).translate((X0 + X1) / 2, -0.03, 0), carpet);
+  const belly = add(shell(X0, X1, -0.5, 0.5, 8).scale(1, 1.002, 1.01), new THREE.MeshStandardMaterial({ color: '#7fe3b8', roughness: 0.4 })); void belly;
+  // window band: wall panels between small windows; then the crown, bins and mood lighting
+  const pitch = 0.53;
+  for (let x = X0 + 0.4; x < X1 - 0.3; x += pitch) {
+    for (const s of [-1, 1]) {
+      const g = shell(x, x + pitch - 0.34, aS, aH, 3); if (s < 0) g.scale(1, 1, -1);
+      add(g, white, upper);
+      const sill = shell(x + pitch - 0.34, x + pitch, aS, aS + 0.05, 1); if (s < 0) sill.scale(1, 1, -1); add(sill, white, upper);
+      const top = shell(x + pitch - 0.34, x + pitch, aH - 0.05, aH, 1); if (s < 0) top.scale(1, 1, -1); add(top, white, upper);
+    }
+  }
+  add(shell(X0, X1, aH, 2 * Math.PI - aH, 48), white, upper);
+  for (const s of [-1, 1]) {
+    add(new THREE.BoxGeometry(X1 - X0 - 2, 0.5, 0.62).translate((X0 + X1) / 2, 2.15, s * 2.05), liner, upper);
+    add(new THREE.BoxGeometry(X1 - X0 - 2, 0.02, 0.06).translate((X0 + X1) / 2, 1.88, s * 1.74), new THREE.MeshBasicMaterial({ color: new THREE.Color('#a9b8ff').multiplyScalar(1.6), toneMapped: false }), upper);
+  }
+  add(new THREE.BoxGeometry(X1 - X0 - 2, 0.02, 0.5).translate((X0 + X1) / 2, 2.62, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color('#c7b8ff').multiplyScalar(1.2), toneMapped: false }), upper);
+  // galleys and class dividers
+  for (const x of [15.8, 8.3, 1.2, -12.2]) add(new THREE.BoxGeometry(0.08, 1.8, 3.2).translate(x, 0.9, 0), liner);
+
+  // nose and tail
+  const nose = add(new THREE.SphereGeometry(R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2).scale(2.6, 1, 1).translate(X1, CY, 0), white);
+  const cockpit = add(new THREE.SphereGeometry(R * 1.005, 24, 6, -0.9, 1.8, 1.0, 0.25).rotateZ(-Math.PI / 2).scale(2.6, 1, 1).translate(X1, CY, 0), new THREE.MeshStandardMaterial({ color: '#141a24', roughness: 0.1, metalness: 0.6 }));
+  void nose; void cockpit;
+  const tail = add(new THREE.CylinderGeometry(R, 0.6, 16, 40, 1, true).rotateZ(-Math.PI / 2).translate(X0 - 8, CY, 0), white);
+  void tail;
+  const finShape = new THREE.Shape(); finShape.moveTo(0, 0); finShape.lineTo(-7, 9.5); finShape.lineTo(-10.5, 9.5); finShape.lineTo(-10, 0);
+  const fin = add(new THREE.ExtrudeGeometry(finShape, { depth: 0.4, bevelEnabled: false }).translate(X0 - 3, CY + 1.4, -0.2), white); void fin;
+  const finStripe = add(new THREE.ExtrudeGeometry(finShape, { depth: 0.42, bevelEnabled: false }).scale(0.55, 0.55, 1).translate(X0 - 7.8, CY + 5.5, -0.21), new THREE.MeshStandardMaterial({ color: '#7fe3b8', roughness: 0.4 })); void finStripe;
+  for (const s of [-1, 1]) {
+    const st = new THREE.Shape(); st.moveTo(0, 0); st.lineTo(-3, 8); st.lineTo(-5, 8); st.lineTo(-5.5, 0);
+    const g = new THREE.ExtrudeGeometry(st, { depth: 0.25, bevelEnabled: false }); g.rotateX((Math.PI / 2) * s);
+    const m = add(g, white); m.position.set(X0 - 9, CY + 0.9, s * 0.8);
+  }
+  wing(1, white, M, group); wing(-1, white, M, group);
+
+  /* cabins */
+  const cabins = [
+    { code: 'B', label: 'Business', zone: 'lie-flat, 1-2-1', price: 3400, x: 14.6, rows: 4, first: 1, cols: 4, gaps: [1, 3], step: 1.0, gap: 0.62, pitch: 1.9, kind: 'recliner', letters: ['A', 'D', 'G', 'K'] },
+    { code: 'P', label: 'Premium economy', zone: '2-3-2 seats', price: 1450, x: 7.6, rows: 7, first: 20, cols: 7, gaps: [2, 5], step: 0.52, gap: 0.5, pitch: 0.97, kind: 'coach', letters: ['A', 'B', 'D', 'E', 'F', 'H', 'K'] },
+    { code: 'E1', label: 'Economy, front', zone: '3-3-3 seats', price: 820, x: 0.6, rows: 16, first: 30, cols: 9, gaps: [3, 6], step: 0.47, gap: 0.46, pitch: 0.81, kind: 'coach', letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K'] },
+    { code: 'E2', label: 'Economy, back', zone: '3-3-3 seats', price: 760, x: -13.0, rows: 12, first: 46, cols: 9, gaps: [3, 6], step: 0.47, gap: 0.46, pitch: 0.81, kind: 'coach', letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K'] },
+  ];
+  cabins.forEach((c) => {
+    const sec = P.block(out, { code: c.code, zone: c.zone, price: c.price, origin: new V3(c.x, 0.02, 0), yaw: Math.PI / 2, rows: c.rows, cols: c.cols, pitch: c.pitch, step: c.step, gaps: c.gaps, gap: c.gap, rowName: (r) => String(c.first + r) });
+    sec.kind = c.kind; sec.label = c.label; sec.letters = c.letters;
+    const mid = c.x - ((c.rows - 1) * c.pitch) / 2;
+    sec.view = { pos: new V3(mid - 5, 15, -11), target: new V3(mid, 0, 0) };
+  });
+
+  // a warm cabin fill so the cut-away reads from above
+  [-16, -2, 12].forEach((x) => { const l = new THREE.PointLight('#e9e2ff', 18, 14, 1.5); l.position.set(x, 2.4, 0); group.add(l); });
+
+  ctx.tick((dt, now, { camera }) => {
+    uniforms.uTime.value = reduce ? 0 : now / 1000;
+    const p = camera.position, r = Math.hypot(p.y - CY, p.z);
+    upper.visible = p.x > X0 && p.x < X1 && r < R;
+    // inside, the sky only comes in through the windows
+    ctx.hemi.intensity = upper.visible ? 0.4 : 0.9; scene.environmentIntensity = upper.visible ? 0.12 : 0.35;
+  });
+  void lite;
+}
+
+const letter = (s) => s.section.letters[s.num - 1];
+const kindOf = (s) => { const n = s.section.letters.length, i = s.num - 1; if (i === 0 || i === n - 1) return 'window'; const g = s.section.code === 'B' ? [0, 3] : s.section.code === 'P' ? [1, 2, 4, 5] : [2, 3, 5, 6]; return g.includes(i) || s.section.code === 'B' ? 'aisle' : 'middle'; };
+
+await Promise.all(['800 92px Archivo'].map((f) => document.fonts.load(f))).catch(() => {});
+window.venueDemo = venue({
+  build,
+  seatName: (s) => `Seat ${s.rowName}${letter(s)}, ${kindOf(s)}`,
+  ticketSeat: (s) => `${s.rowName}${letter(s)}`,
+  priceOf: (s, sec) => sec.price + (kindOf(s) === 'window' ? 40 : 0),
+  focusFor: (s) => new V3(s.pos.x + 3.2, 0.9, Math.sign(s.pos.z || 1) * 8),
+  eyeHeight: 1.24,
+  tint: (s) => (s.section.code === 'B' ? '#6b5442' : null),
+  sky: '#c88a78', fog: 0,
+  accent: '#7fe3b8', seatColor: '#2b3954', takenColor: '#3b3d44', concrete: '#e4e2de', roofColor: '#3a3d44',
+  keyPos: new V3(160, 30, -80), key: 2.8, keyColor: '#ffd8b0', hemi: 0.9, hemiSky: '#b9c4ff', hemiGround: '#e0a080', env: 0.35, bloom: 0.3,
+  radius: 60, maxDistance: 260, maxPolar: 2.2, nearRange: 30,
+  overview: { pos: new V3(42, 40, 56), target: new V3(-2, 0, 0) },
+  near: 25, far: 130, exposureNear: 0.78, exposureFar: 0.85,
+  sectionWord: 'Cabin', freeWord: 'Mint',
+  code: 'AE',
+});
