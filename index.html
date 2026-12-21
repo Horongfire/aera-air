@@ -3,78 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Aera Air, pick your seat</title>
-<meta name="description" content="Turn the whole aircraft, open a cabin and sit at your window above the clouds before you book. Seoul to Los Angeles. A concept by Perigee.">
-<meta name="theme-color" content="#3a2c3a">
+<title>Aera Air, Seoul to Los Angeles</title>
+<meta name="description" content="Fly AE 17 from Seoul to Los Angeles: the gate at sunset, the window seat, the climb above the clouds and the landing the same afternoon. Then pick your seat in 3D. A concept by Perigee.">
+<meta name="theme-color" content="#1b2233">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Mono:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/terminal.webp">
+<link rel="stylesheet" href="flight.css">
 <script>document.documentElement.classList.add('js')</script>
-<script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
-</script>
 </head>
 <body>
-<canvas id="venue" tabindex="0" aria-label="3D model of an Aera Air widebody. Drag to turn it and click a cabin."></canvas>
 
 <header class="bar">
-  <h1 class="brand">Aera <span>Air</span></h1>
-  <p class="event">AE 17, Seoul to Los Angeles, Fri Apr 9</p>
-  <button type="button" class="btn btn-quiet" id="btnHome">Whole aircraft</button>
+  <a class="brand" href="#top">Aera <span>Air</span></a>
+  <nav class="bar-nav" aria-label="Chapters">
+    <button type="button" class="bar-link" data-go="board">Boarding</button>
+    <button type="button" class="bar-link" data-go="takeoff">Take-off</button>
+    <button type="button" class="bar-link" data-go="land">Landing</button>
+  </nav>
+  <a class="btn btn-small" href="seats.html">Pick your seat</a>
 </header>
 
-<p class="hint" id="hint" aria-live="polite">Drag to turn the aircraft. Click a cabin.</p>
+<main id="top">
+  <!-- one film, seen by the traveller: the gate at sunset, the jet bridge, the window seat, the climb, the aircraft above the clouds, Los Angeles -->
+  <section class="film" aria-label="AE 17 from Seoul to Los Angeles, seen by a traveller from the gate to the landing">
+    <div class="film-stage">
+      <img class="film-still" src="assets/terminal.webp" alt="An airport concourse at sunset with a white Aera Air widebody at the gate behind a glass wall" width="1280" height="720">
+      <canvas class="film-canvas" aria-hidden="true"></canvas>
+      <div class="film-shade" aria-hidden="true"></div>
 
-<div class="hud" id="hud" data-mode="overview">
-  <div class="hud-copy">
-    <h2 class="hud-title" id="hudTitle">Choose a cabin</h2>
-    <p class="hud-sub" id="hudSub">Every seat on board, in 3D, before you pay.</p>
-  </div>
-  <div class="hud-actions" id="hudActions"></div>
-</div>
-
-<div class="tip" id="tip" role="tooltip" hidden></div>
-<p class="toast" id="toast" role="status" aria-live="polite"></p>
-<p class="credit">Aera Air, its flights and every price are fictional. An earlier version used “Airliner Boeing 757 Transparent” by andrewswihart (Sketchfab), CC BY 4.0. A concept by <a href="https://perigee-one.vercel.app">Perigee</a>.</p>
-
-<dialog class="book" id="book" data-step="review" aria-labelledby="bkHead">
-  <div class="book-step step-review">
-    <h2 id="bkHead">Your seat</h2>
-    <dl>
-      <div><dt>Seat</dt><dd id="bkSeat"></dd></div>
-      <div><dt>Where</dt><dd id="bkZone"></dd></div>
-      <div><dt>Ticket</dt><dd class="num" id="bkPrice"></dd></div>
-      <div><dt>Booking fee</dt><dd class="num" id="bkFee"></dd></div>
-      <div class="total"><dt>Total</dt><dd class="num" id="bkTotal"></dd></div>
-    </dl>
-    <p class="book-note">This is a demo. Nothing is charged and no card is asked for.</p>
-    <div class="book-actions">
-      <button type="button" class="btn btn-quiet" data-close>Keep looking</button>
-      <button type="button" class="btn" id="bkConfirm">Confirm seat</button>
-    </div>
-  </div>
-  <div class="book-step step-ticket">
-    <h2>You are in.</h2>
-    <div class="ticket">
-      <div class="ticket-main">
-        <p class="ticket-venue">Aera Air</p>
-        <p class="ticket-event">AE 17, Seoul ICN 7:20 pm to Los Angeles LAX 2:05 pm, Fri Apr 9</p>
-        <p class="ticket-seat" id="tkSeat"></p>
-        <p class="ticket-small">Seat. Boarding from 6:35 pm, gate closes 7:00 pm.</p>
-        <p class="stamp">Booked</p>
+      <div class="cue cue-hero" data-seg="terminal" data-from="0" data-to="0.34">
+        <h1 class="hero-head">Leave at sunset, land the same afternoon.</h1>
+        <p class="hero-line">AE 17: Seoul at 7:20 pm, Los Angeles at 2:05 pm, same Friday.</p>
+        <a class="btn" href="seats.html">Pick your seat</a>
       </div>
-      <div class="ticket-stub">
-        <p class="ticket-price" id="tkPrice"></p>
-        <p class="ticket-code" id="tkCode"></p>
+      <p class="cue cue-aside" data-seg="terminal" data-from="0.42" data-to="1">Gate 112, boarding in twenty minutes.</p>
+
+      <div class="cue cue-chapter cue-left" data-seg="board" data-from="0.3" data-to="1">
+        <h2 class="chapter-head">Straight to the window.</h2>
+        <p class="chapter-line">Lie-flat seats up front, wide windows all the way back, and the sun still on the wing.</p>
+      </div>
+
+      <div class="cue cue-chapter cue-left" data-seg="takeoff" data-from="0.35" data-to="1">
+        <h2 class="chapter-head">Wheels up at 7:31.</h2>
+        <p class="chapter-line">Out over the Yellow Sea, through the cloud and back into the sunset.</p>
+      </div>
+
+      <div class="cue cue-chapter cue-left" data-seg="cruise" data-from="0.4" data-to="1">
+        <h2 class="chapter-head">Above the weather.</h2>
+        <p class="chapter-line">Eleven hours over the Pacific. Dinner at nine, then the cabin goes dark.</p>
+        <dl class="facts">
+          <div><dt>Cruise</dt><dd class="num">11,900 m</dd></div>
+          <div><dt>Speed</dt><dd class="num">905 km/h</dd></div>
+          <div><dt>Wi-Fi</dt><dd>Free</dd></div>
+        </dl>
+      </div>
+
+      <div class="cue cue-outro" data-seg="land" data-from="0.55" data-to="1">
+        <p class="outro-name">Los Angeles, 2:05 pm.</p>
+        <p class="outro-line">Economy from $760, premium from $1,450, business from $3,400.</p>
+        <a class="btn btn-big" href="seats.html">Pick your seat in 3D</a>
+      </div>
+
+      <!-- the departure board: split-flap letters that spin and settle whenever the flight moves on -->
+      <div class="board" aria-hidden="true">
+        <p class="board-row" data-row="0"></p>
+        <p class="board-row board-status" data-row="1"></p>
+      </div>
+
+      <!-- the route across the Pacific, drawn behind the aircraft as you scroll -->
+      <figure class="path" aria-hidden="true">
+        <svg viewBox="0 0 240 110" focusable="false">
+          <path class="path-guide" id="pathArc" d="M18 78 C 70 8, 170 8, 222 70"/>
+          <path class="path-ink" id="pathInk" d="M18 78 C 70 8, 170 8, 222 70"/>
+          <circle class="path-end" cx="18" cy="78" r="3.5"/>
+          <circle class="path-end" id="pathLax" cx="222" cy="70" r="3.5"/>
+          <g id="pathPlane"><path class="path-plane" d="M-6 0 L6 0 M0 -5 L2 0 L0 5 M-5 -2.5 L-4 0 L-5 2.5"/></g>
+          <text x="10" y="98">Seoul ICN</text>
+          <text x="230" y="90" text-anchor="end">Los Angeles LAX</text>
+        </svg>
+      </figure>
+
+      <div class="meter" aria-hidden="true">
+        <p class="meter-value num" id="alt">0 m</p>
+        <p class="meter-label"><span class="num" id="clock">18:40</span> <span id="zone">in Seoul</span></p>
       </div>
     </div>
-    <div class="book-actions"><button type="button" class="btn" data-close>Done</button></div>
-  </div>
-</dialog>
+  </section>
 
-<div class="loading" aria-hidden="true"><p>Taxiing in</p></div>
-<noscript><p class="hint">Aera Air seat selection and needs JavaScript and WebGL.</p></noscript>
-<script type="module" src="site.js"></script>
+  <script type="application/json" id="filmPlan">
+  [
+    {"id": "terminal", "seq": "terminal", "n": 80, "len": 2.6, "focus": [0.62, 0.55], "tall": [0.315, 0.855]},
+    {"id": "board", "seq": "board", "n": 80, "len": 2.6, "focus": [0.5, 0.6], "tall": [0.265, 0.835]},
+    {"id": "takeoff", "seq": "takeoff", "n": 80, "len": 2.4, "focus": [0.55, 0.62], "tall": [0.315, 0.855]},
+    {"id": "cruise", "seq": "cruise", "n": 80, "len": 2.6, "focus": [0.5, 0.55], "tall": [0.265, 0.785]},
+    {"id": "land", "seq": "land", "n": 80, "len": 2.8, "focus": [0.55, 0.6], "tall": [0.315, 0.835]}
+  ]
+  </script>
+</main>
+
+<footer class="foot">
+  <p>Aera Air, its flights and every price are fictional. Pictures and film made with AI (Google Flow).</p>
+  <p>A concept by <a href="https://perigeeweb.com">Perigee</a>.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" defer></script>
+<script src="smooth.js" defer></script>
+<script src="film.js" defer></script>
+<script src="flight.js" defer></script>
 </body>
 </html>

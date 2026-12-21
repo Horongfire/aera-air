@@ -37,9 +37,12 @@ body { background: var(--color-shade); overscroll-behavior: none; }
 
 .bar { position: fixed; inset: 0 0 auto 0; z-index: var(--z-sticky-nav); display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md) var(--gutter); pointer-events: none; background: linear-gradient(var(--color-veil), transparent); }
 .bar > * { pointer-events: auto; }
-.brand { margin: 0; white-space: nowrap; font-family: var(--font-display); font-weight: 800; font-size: var(--text-lg); line-height: 1; letter-spacing: -0.01em; color: var(--color-ink); }
+.brand { margin: 0; white-space: nowrap; text-decoration: none; font-family: var(--font-display); font-weight: 800; font-size: var(--text-lg); line-height: 1; letter-spacing: -0.01em; color: var(--color-ink); }
 .brand span { color: var(--color-accent); }
-.event { margin: 0 0 0 auto; font-size: var(--text-sm); color: var(--color-ink-2); text-align: right; }
+.event { margin: 0 0 0 auto; font-family: var(--font-body); font-weight: 400; font-size: var(--text-sm); color: var(--color-ink-2); text-align: right; }
+.brand:hover span { text-decoration: underline; text-underline-offset: 0.2em; }
+/* the flight film on the home page cross-fades into the seat picker */
+@view-transition { navigation: auto; }
 
 .hint { position: fixed; left: 50%; bottom: calc(var(--hud-h, 132px) + var(--space-md)); transform: translateX(-50%); z-index: var(--z-raised); margin: 0; font-size: var(--text-xs); color: var(--color-ink-2); white-space: nowrap; pointer-events: none; text-shadow: 0 1px 8px var(--color-shade); }
 
