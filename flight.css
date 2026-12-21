@@ -87,7 +87,7 @@ body { background: var(--color-shade); }
 .js .cue-outro:not(.on) { transform: translateY(calc(-50% + 14px)); }
 @starting-style { .js .cue-outro.on { transform: translateY(calc(-50% + 14px)); } }
 .outro-name { font-family: var(--font-display); font-weight: 800; font-size: clamp(3rem, 8.5vw, 8rem); line-height: 0.9; letter-spacing: -0.035em; text-shadow: 0 2px 28px var(--color-shade), 0 0 60px var(--color-veil); }
-.outro-line { color: var(--color-ink-2); font-size: var(--text-lead); }
+.outro-line { color: var(--color-ink); font-size: var(--text-lead); background: var(--color-veil); padding: var(--space-2xs) var(--space-md); border-radius: var(--radius-pill); }
 
 /* the route across the Pacific: a faint guide, inked behind the aircraft */
 .path { position: absolute; right: var(--edge); top: calc(var(--bar-h) + var(--space-lg)); width: 15rem; margin: 0; filter: drop-shadow(0 1px 6px var(--color-shade)); }
