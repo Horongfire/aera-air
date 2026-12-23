@@ -1,4 +1,4 @@
-/* Hallmark · shape: one film from the gate in Seoul to the approach into Los Angeles, then the 3D seat picker (seats.html) · genre: atmospheric · theme: custom · job: book · idea: "the traveller's day: gate, window seat, climb, ocean, landing" · vibe: "sunset at the gate, navy and mint livery"
+/* Hallmark · shape: one film from the gate in Seoul to the approach into Los Angeles, then the live 3D seat picker at the end of the same page (seats.css, deck.js) · genre: atmospheric · theme: custom · job: book · idea: "the traveller's day: gate, window seat, climb, ocean, landing" · vibe: "sunset at the gate, navy and mint livery"
  * paper: oklch(19% 0.03 258) · accent: oklch(85% 0.12 165) · display: Archivo · body: IBM Plex Sans · hero: the concourse at sunset, the aircraft at the gate, the camera walks to it as you scroll · nav: wordmark, three chapters, one action · footer: two lines of honest small print · imagery: AI stills and AI camera moves of the trip · signature: the departure board that flips as the flight moves on, the route inked across the Pacific
  * axes: dusk-airport/heavy-grotesk/mint-free · posture: dark, warm, single accent · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E3 S5 R3 V4 · weakest: R, the chapters share one left column on purpose so the film carries the change */
@@ -27,9 +27,6 @@
   --color-flap-line: oklch(0% 0 0 / 0.55);
   --color-flap-ink: oklch(92% 0.02 85);
 }
-
-/* the flight film cross-fades into the seat picker */
-@view-transition { navigation: auto; }
 
 body { background: var(--color-shade); }
 /* the content edge: the gutter, or the container's edge once the screen is wider than it */
@@ -110,9 +107,7 @@ body { background: var(--color-shade); }
 .meter-value { font-family: var(--font-display); font-weight: 800; font-size: var(--text-counter); line-height: 1; letter-spacing: var(--tracking-display); }
 .meter-label { font-size: var(--text-sm); color: var(--color-muted); }
 
-.foot { padding: var(--space-xl) var(--gutter) var(--space-2xl); color: var(--color-muted); font-size: var(--text-xs); display: grid; gap: var(--space-2xs); max-width: var(--container); margin-inline: auto; }
-.foot a { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.3em; transition: text-decoration-color var(--dur-short) var(--ease-out); }
-.foot a:hover { text-decoration-color: currentColor; }
+.outro-next { color: var(--color-ink); font-weight: 600; font-size: var(--text-lead); text-shadow: 0 1px 14px var(--color-shade); }
 
 @media (max-width: 48rem) {
   .board { top: calc(var(--bar-h) + 9.6rem); font-size: 0.8125rem; }
@@ -137,4 +132,3 @@ body { background: var(--color-shade); }
 /* Lenis: the page glides between wheel notches */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-stopped { overflow: clip; }

@@ -1,12 +1,14 @@
 /* Aera Air: a widebody above the clouds at sunset, Seoul to Los Angeles.
-   The cabin floor is y = 0, the nose points to +x. The aircraft holds still
-   and the cloud deck slides under it. */
+   The cabin floor is y = 0, the nose points to +x. The aircraft holds still,
+   thin cloud streams past under it, and the sky is a photographic panorama.
+   On the home page the flight film ends on this aircraft: deck.js carries the
+   camera from the film's last frame to the cut-away cabin. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { venue } from './venue/engine.js';
+import { aircraft, sideUV, R, CY, X0, X1 } from './aircraft.js';
 
 const V3 = THREE.Vector3;
-const R = 2.95, CY = 1.4, X0 = -24, X1 = 19; // fuselage radius, axis height, cabin ends
 const SILL = 0.88;                             // top of the lower sidewall
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -23,61 +25,54 @@ function shell(x0, x1, a0, a1, segs = 40) {
 }
 const angleAt = (y) => Math.acos((CY - y) / R);
 
-function sky(group, sun) {
+/* ---------- the sky: a panorama with a lens of its own ----------
+   The film's last shot is a long telephoto; a sky seen through that lens would
+   be a blur, and it is infinitely far anyway, so it never goes below 34 degrees. */
+const SUN_U = 404 / 1408; // where the sun sits across the picture
+function sky(group, sun, tex) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSun: { value: sun } },
-    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform vec3 uSun; varying vec3 vD;
-      void main(){
-        float h = vD.y;
-        vec3 col = mix(vec3(1.0,0.62,0.38), vec3(0.55,0.5,0.75), smoothstep(-0.02, 0.18, h));
-        col = mix(col, vec3(0.16,0.2,0.42), smoothstep(0.18, 0.8, h));
-        float s = max(dot(vD, normalize(uSun)), 0.0);
-        col += vec3(1.0,0.6,0.32) * pow(s, 10.0) * 0.8 + vec3(1.0,0.9,0.7) * pow(s, 700.0) * 8.0;
-        gl_FragColor = vec4(col, 1.0);
-      }`,
+    depthWrite: false, depthTest: false, fog: false,
+    uniforms: { t: { value: tex }, uGain: { value: 1.25 }, uTurn: { value: SUN_U - Math.atan2(sun.z, sun.x) / (Math.PI * 2) }, uTan: { value: new THREE.Vector2() } },
+    vertexShader: `attribute vec2 ndc; uniform vec2 uTan; varying vec3 vD;
+      void main(){ vD = (vec4(ndc * uTan, -1., 0.) * viewMatrix).xyz; gl_Position = vec4(ndc, 1., 1.); }`,
+    fragmentShader: `uniform sampler2D t; uniform float uGain, uTurn; varying vec3 vD;
+      void main(){ vec3 d = normalize(vD);
+        vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + uTurn, 0.5 + asin(clamp(d.y, -1., 1.)) / 3.1415927);
+        // the wrap would pick the smallest mip along one column: take the smoother of two derivatives
+        vec2 w = vec2(fract(uv.x), uv.y), w2 = vec2(fract(uv.x + 0.5) - 0.5, uv.y);
+        vec2 dx = abs(dFdx(w.x)) < abs(dFdx(w2.x)) ? dFdx(w) : dFdx(w2), dy = abs(dFdy(w.x)) < abs(dFdy(w2.x)) ? dFdy(w) : dFdy(w2);
+        vec3 c = textureGrad(t, w, dx, dy).rgb; c = mix(vec3(dot(c, vec3(0.21, 0.72, 0.07))), c, 1.28); // the film tone curve greys a photograph a little
+        gl_FragColor = vec4(max(c, 0.) * uGain, 1.0); }`,
   });
-  group.add(new THREE.Mesh(new THREE.SphereGeometry(2600, 48, 24), mat));
+  // one triangle over the screen; its real position is nothing, so the contact-shadow pass, which swaps materials, does not see it
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)); g.setAttribute('ndc', new THREE.Float32BufferAttribute([-1, -1, 3, -1, -1, 3], 2));
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -10;
+  m.onBeforeRender = (r, sc, cam) => { const h = Math.max(Math.tan((cam.fov * Math.PI) / 360), 0.306); mat.uniforms.uTan.value.set(h * cam.aspect, h); mat.uniformsNeedUpdate = true; };
+  group.add(m);
+  return mat;
 }
 
-/* ---------- the cloud deck: layered noise lit from the low sun ---------- */
-function clouds(group, sun, uniforms) {
+/* ---------- thin cloud streaming past under the aircraft ---------- */
+function wisps(group, uniforms) {
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: uniforms.uTime, uSun: { value: sun } },
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+    uniforms: { uTime: uniforms.uTime, uH: { value: 0 } },
     vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vW;
+    fragmentShader: `uniform float uTime, uH; varying vec3 vW;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
         return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float a = 0.5, s = 0.; for (int i = 0; i < 6; i++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
+      float fbm(vec2 p){ float a = 0.5, s = 0.; for (int i = 0; i < 5; i++) { s += a * n(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
       void main(){
-        vec2 p = vW.xz / 420. + vec2(uTime * 0.05, 0.);
-        float d = fbm(p), d2 = fbm(p + vec2(0.03, 0.02));
-        float cover = smoothstep(0.42, 0.66, d);
-        float shade = clamp((d - d2) * 9. + 0.5, 0., 1.);
-        vec3 lit = mix(vec3(0.34,0.28,0.44), vec3(1.0,0.72,0.52), shade) * (0.75 + 0.35 * cover);
-        float dist = length(vW.xz);
-        float fade = 1. - smoothstep(900., 2400., dist);
-        vec3 haze = vec3(0.9,0.6,0.5);
-        vec3 col = mix(lit, haze, smoothstep(300., 2200., dist) * 0.8);
-        gl_FragColor = vec4(col, (0.12 + 0.88 * cover) * fade);
+        vec2 p = vW.xz * vec2(0.0065, 0.0105) + vec2(uTime * 0.11 + uH, uH);
+        float d = smoothstep(0.5, 0.86, fbm(p));
+        float fade = 1. - smoothstep(120., 420., length(vW.xz));
+        gl_FragColor = vec4(mix(vec3(0.93, 0.80, 0.78), vec3(1.05, 0.98, 0.94), d), d * fade * 0.42);
       }`,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), mat); m.position.y = -140; group.add(m);
-  const m2 = m.clone(); m2.material = mat.clone(); m2.material.uniforms = { uTime: uniforms.uTime, uSun: { value: sun } }; m2.position.y = -320; m2.scale.setScalar(1.4); group.add(m2);
-}
-
-function wing(side, white, M, group) {
-  const s = side, shape = new THREE.Shape();
-  shape.moveTo(0, 0); shape.lineTo(-6, 27); shape.lineTo(-9.2, 27.6); shape.lineTo(-11.5, 0); shape.lineTo(0, 0);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.5, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.12, bevelSegments: 2 });
-  g.rotateX(Math.PI / 2 * s); // lie flat, spanning toward ±z
-  const w = new THREE.Mesh(g, white); w.position.set(-0.5, -0.9, s * 2.2); w.rotation.z = 0.04; w.rotation.x += s * -0.09; w.castShadow = true; group.add(w);
-  const nac = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.25, 6.2, 32, 1, true).rotateZ(Math.PI / 2), white); nac.material = new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide });
-  nac.position.set(-0.5, -2.4, s * 9.6); nac.castShadow = true; group.add(nac);
-  const fan = new THREE.Mesh(new THREE.CircleGeometry(1.3, 32).rotateY(Math.PI / 2), M.roof); fan.position.set(2.5, -2.4, s * 9.6); group.add(fan);
-  const pylon = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 0.35), white); pylon.position.set(-1.2, -1.5, s * 9.6); group.add(pylon);
+  for (const [y, k] of [[-34, 0], [-62, 5.3]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), mat.clone()); m.material.uniforms = { uTime: uniforms.uTime, uH: { value: k } }; m.position.y = y; m.renderOrder = -5; group.add(m);
+  }
 }
 
 /* ---------- the window band between the sill and the bins ----------
@@ -140,9 +135,14 @@ function windowBand() {
 function build(ctx) {
   const { group, out, P, M, scene, lite } = ctx;
   const uniforms = { uTime: { value: 0 } };
-  const sun = new V3(0.9, 0.08, -0.42).normalize();
-  sky(group, sun); clouds(group, sun, uniforms);
-  scene.fog = null;
+  const skyMat = sky(group, SUN, skyTex); wisps(group, uniforms);
+  scene.fog = null; scene.background = null;
+  { // the same sky lights the paint
+    const env = skyTex.clone(); env.mapping = THREE.EquirectangularReflectionMapping; env.repeat.x = 1; env.offset.x = 0; env.needsUpdate = true;
+    const pm = new THREE.PMREMGenerator(ctx.renderer); scene.environment = pm.fromEquirectangular(env).texture; pm.dispose();
+    // three reads an equirect picture with +x at its middle; turn it so the sun lines up
+    scene.environmentRotation.y = (0.5 - SUN_U) * Math.PI * 2 + Math.atan2(SUN.z, SUN.x);
+  }
 
   const white = new THREE.MeshStandardMaterial({ color: '#f1f2f4', roughness: 0.32, metalness: 0.2, side: THREE.DoubleSide });
   const liner = new THREE.MeshStandardMaterial({ color: '#a9a7a3', roughness: 0.8, side: THREE.DoubleSide });
@@ -158,10 +158,8 @@ function build(ctx) {
 
   // lower fuselage up to the window sill, always drawn
   const aS = angleAt(SILL);
-  add(shell(X0, X1, -aS, aS, 48), white);
   add(shell(X0, X1, -aS, aS, 48).scale(1, 1, 0.985).translate(0, 0.03, 0), liner);
   add(new THREE.BoxGeometry(X1 - X0, 0.06, 2 * Math.sqrt(R * R - CY * CY) - 0.1).translate((X0 + X1) / 2, -0.03, 0), carpet);
-  const belly = add(shell(X0, X1, -0.5, 0.5, 8).scale(1, 1.002, 1.01), new THREE.MeshStandardMaterial({ color: '#7fe3b8', roughness: 0.4 })); void belly;
   // window band: an inset sidewall with real oval windows, a deep reveal and shades
   const W = windowBand();
   add(W.skin, white, upper);
@@ -181,21 +179,9 @@ function build(ctx) {
   // galleys and class dividers
   for (const x of [15.8, 8.3, 1.2, -12.2]) add(new THREE.BoxGeometry(0.08, 1.8, 3.2).translate(x, 0.9, 0), liner);
 
-  // nose and tail
-  const nose = add(new THREE.SphereGeometry(R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2).scale(2.6, 1, 1).translate(X1, CY, 0), white);
-  const cockpit = add(new THREE.SphereGeometry(R * 1.005, 24, 6, -0.9, 1.8, 1.0, 0.25).rotateZ(-Math.PI / 2).scale(2.6, 1, 1).translate(X1, CY, 0), new THREE.MeshStandardMaterial({ color: '#141a24', roughness: 0.1, metalness: 0.6 }));
-  void nose; void cockpit;
-  const tail = add(new THREE.CylinderGeometry(R, 0.6, 16, 40, 1, true).rotateZ(-Math.PI / 2).translate(X0 - 8, CY, 0), white);
-  void tail;
-  const finShape = new THREE.Shape(); finShape.moveTo(0, 0); finShape.lineTo(-7, 9.5); finShape.lineTo(-10.5, 9.5); finShape.lineTo(-10, 0);
-  const fin = add(new THREE.ExtrudeGeometry(finShape, { depth: 0.4, bevelEnabled: false }).translate(X0 - 3, CY + 1.4, -0.2), white); void fin;
-  const finStripe = add(new THREE.ExtrudeGeometry(finShape, { depth: 0.42, bevelEnabled: false }).scale(0.55, 0.55, 1).translate(X0 - 7.8, CY + 5.5, -0.21), new THREE.MeshStandardMaterial({ color: '#7fe3b8', roughness: 0.4 })); void finStripe;
-  for (const s of [-1, 1]) {
-    const st = new THREE.Shape(); st.moveTo(0, 0); st.lineTo(-3, 8); st.lineTo(-5, 8); st.lineTo(-5.5, 0);
-    const g = new THREE.ExtrudeGeometry(st, { depth: 0.25, bevelEnabled: false }); g.rotateX((Math.PI / 2) * s);
-    const m = add(g, white); m.position.set(X0 - 9, CY + 0.9, s * 0.8);
-  }
-  wing(1, white, M, group); wing(-1, white, M, group);
+  const jet = aircraft({ group, lite, renderer: ctx.renderer, roofParts: { skin: W.skin, glass: W.glass, top: angleAt(TOP) - 0.01 } });
+  // the lower fuselage wears the same livery, one half per side so each name reads right
+  for (const [a, b, s] of [[0, aS, 1], [-aS, 0, -1]]) add(sideUV(shell(X0, X1, a, b, 30), s), jet.paint);
 
   /* cabins */
   const cabins = [
@@ -215,12 +201,18 @@ function build(ctx) {
   const cabinFill = new THREE.AmbientLight('#f3ecff', 0); group.add(cabinFill); // indirect bounce off the white cabin, only inside
   [-16, -2, 12].forEach((x) => { const l = new THREE.PointLight('#e9e2ff', 18, 14, 1.5); l.position.set(x, 2.4, 0); group.add(l); });
 
+  let inside = false;
   ctx.tick((dt, now, { camera }) => {
     uniforms.uTime.value = reduce ? 0 : now / 1000;
     const p = camera.position, r = Math.hypot(p.y - CY, p.z);
     upper.visible = p.x > X0 && p.x < X1 && r < R;
+    const gate = window.deck?.roof ?? 1; // closed while the film hands over, open once you choose
+    jet.roof.visible = !upper.visible;
+    if (jet.setOpen(gate) || upper.visible !== inside) { inside = upper.visible; ctx.key.shadow.needsUpdate = true; }
+    jet.fans.forEach((f, i) => { f.rotation.x += dt * (i ? 9 : -9); });
+    skyMat.uniforms.uGain.value = upper.visible ? 1.6 : 1.45;
     // inside, the sky only comes in through the windows
-    ctx.hemi.intensity = upper.visible ? 0.55 : 0.9; cabinFill.intensity = upper.visible ? 0.75 : 0; scene.environmentIntensity = upper.visible ? 0.2 : 0.35;
+    ctx.hemi.intensity = upper.visible ? 0.55 : 0.4; cabinFill.intensity = upper.visible ? 0.75 : 0; scene.environmentIntensity = upper.visible ? 0.35 : 1.15;
   });
   void lite;
 }
@@ -228,7 +220,13 @@ function build(ctx) {
 const letter = (s) => s.section.letters[s.num - 1];
 const kindOf = (s) => { const n = s.section.letters.length, i = s.num - 1; if (i === 0 || i === n - 1) return 'window'; const g = s.section.code === 'B' ? [0, 3] : s.section.code === 'P' ? [1, 2, 4, 5] : [2, 3, 5, 6]; return g.includes(i) || s.section.code === 'B' ? 'aisle' : 'middle'; };
 
-await Promise.all(['800 92px Archivo'].map((f) => document.fonts.load(f))).catch(() => {});
+const SUN = new V3(0.62, 0.16, 0.78).normalize();
+const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 700;
+const [skyTex] = await Promise.all([
+  new THREE.TextureLoader().loadAsync(small ? 'assets/sky-m.webp' : 'assets/sky.webp'),
+  document.fonts.load('800 92px Archivo').catch(() => {}),
+]);
+skyTex.colorSpace = THREE.SRGBColorSpace; skyTex.wrapS = THREE.RepeatWrapping; skyTex.anisotropy = 4;
 window.venueDemo = venue({
   build,
   seatName: (s) => `Seat ${s.rowName}${letter(s)}, ${kindOf(s)}`,
@@ -239,10 +237,11 @@ window.venueDemo = venue({
   tint: (s) => (s.section.code === 'B' ? '#6b5442' : null),
   sky: '#c88a78', fog: 0,
   accent: '#7fe3b8', seatColor: '#34466a', takenColor: '#3b3d44', concrete: '#e4e2de', roofColor: '#3a3d44',
-  keyPos: new V3(160, 30, -80), key: 2.8, keyColor: '#ffd8b0', hemi: 0.9, hemiSky: '#b9c4ff', hemiGround: '#e0a080', env: 0.35, bloom: 0.3,
-  radius: 60, maxDistance: 260, maxPolar: 2.2, nearRange: 30,
+  keyPos: new V3(110, 58, 138), key: 3.1, keyColor: '#ffd8b0', hemi: 0.4, hemiSky: '#b9c4ff', hemiGround: '#e0a080', env: 1.15, bloom: 0.3,
+  vignette: 0.5, radius: 60, maxDistance: 260, maxPolar: 2.2, nearRange: 30,
   overview: { pos: new V3(42, 40, 56), target: new V3(-2, 0, 0) },
   near: 25, far: 130, exposureNear: 0.78, exposureFar: 0.85,
   sectionWord: 'Cabin', freeWord: 'Mint',
   code: 'AE',
+  pageScroll: !!window.deck, asleep: () => !!window.deck?.asleep(), drive: () => window.deck?.drive(), onMode: (m) => window.deck?.mode(m),
 });

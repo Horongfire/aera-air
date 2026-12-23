@@ -30,6 +30,10 @@
     s.i = i; s.start = total; total += s.len; s.end = total;
     s.focus = s.focus || [0.5, 0.5]; s.wide = s.wide || [0.5, 0.5];
   });
+  // after the last clip the stage stays pinned a little longer (data-tail, in
+  // screens): the page hands the picture over to the live aircraft there
+  const TAIL = Number(film.dataset.tail || 0);
+  let after = 0;
   const byId = Object.fromEntries(plan.map((s) => [s.id, s]));
   // portrait screens load a narrower, taller crop of each clip ("tall": the
   // slice of the frame, 0 to 1, that any portrait framing of the clip can show)
@@ -56,7 +60,7 @@
 
   function layout() {
     unit = stage.getBoundingClientRect().height || innerHeight;
-    film.style.height = `${(total + 1) * unit}px`;
+    film.style.height = `${(total + TAIL + 1) * unit}px`;
     // the frames are 1920 wide: a sharper canvas than 2x shows nothing more and costs every frame
     const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
     W = r.width; H = r.height;
@@ -64,7 +68,8 @@
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     shown = -1;
   }
-  const target = () => clamp(-film.getBoundingClientRect().top / unit, 0, total);
+  const raw = () => -film.getBoundingClientRect().top / unit;
+  const target = () => clamp(raw(), 0, total);
   const segAt = (p) => plan.find((s) => p < s.end) || plan[plan.length - 1];
   const indexAt = (s, t) => (s.hold != null ? s.hold : Math.round(t * (s.n - 1)));
 
@@ -207,8 +212,12 @@
     const goal = target(), d = goal - pos;
     if (Math.abs(d) > 0.0006) { dir = Math.sign(d); pos += reduce.matches ? d : d * 0.12; }
     else pos = goal;
-    decode();
-    render();
+    if (TAIL) {
+      const g = clamp((raw() - total) / TAIL, 0, 1), e = g - after;
+      after = Math.abs(e) < 0.0004 || reduce.matches ? g : after + e * 0.1;
+      window.deck?.at(after, total - pos);
+    }
+    if (after < 0.4) { decode(); render(); }
     if (!film.classList.contains('ready') && shown !== -1) film.classList.add('ready');
     requestAnimationFrame(tick);
   }
@@ -221,6 +230,8 @@
       if (window.lenis) window.lenis.scrollTo(y, { duration: 2.2 }); else scrollTo({ top: y, behavior: reduce.matches ? 'auto' : 'smooth' });
     },
     on(fn) { listeners.push(fn); },
+    // on to the seats, past the end of the film
+    toEnd(now) { const y = film.getBoundingClientRect().top + scrollY + (total + TAIL) * unit; if (window.lenis && !now) window.lenis.scrollTo(y, { duration: 3 }); else scrollTo({ top: y, behavior: 'instant' }); if (now) { pos = total; after = 1; } },
     fit(id, img) { const s = byId[id]; return s && img ? fit(img, s, 0) : null; },
     get size() { return { W, H }; },
   };
