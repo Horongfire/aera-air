@@ -8,4 +8,4 @@ A concept site by Perigee for a fictional airline.
 
 Sky: a Gemini panorama (`assets/sky.webp`).
 
-Pictures: Google Flow Nano Banana 3 (the ✦ mark stays). Clips: Google Flow Veo 3.1 Lite with first and last frames, 720p (`src-assets/clips`), frames picked evenly by change with `../upscaled/retime.py --width 1280`, previews by `../upscaled/make_lo.py`.
+Pictures: Google Flow Nano Banana 3 (the ✦ mark stays). Clips: Google Flow Veo 3.1 Lite with first and last frames, 720p (`src-assets/clips`), frames sharpened to 1920x1080 with Real-ESRGAN, frames picked evenly by change with `../upscaled/retime.py --width 1280`, previews by `../upscaled/make_lo.py`.
