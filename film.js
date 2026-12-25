@@ -91,8 +91,22 @@
     const w = iw * k, h = ih * k;
     return { x: clamp(W / 2 - lerp(f0, f1, t) * w, W - w, 0), y: (H - h) / 2, w, h, cx: c0 * w, cw: nw * k };
   }
-  // between two frames the next one is laid over at the fraction, so the
-  // picture moves smoothly although only every other video frame is shipped
+  // between two frames both are moved along the camera's own path to the moment in
+  // between, then mixed, so lettering and edges stay single however slow the scroll
+  // (assets/moves.json: turn-and-zoom and shift from each frame to the next)
+  let moves = {};
+  fetch('assets/moves.json').then((r) => (r.ok ? r.json() : {})).then((m) => { moves = m; shown = -1; }, () => {});
+  function draw(img, f, m, u) {
+    if (!m || !u) { cx.drawImage(img, f.x + f.cx, f.y, f.cw, f.h); return; }
+    const r = Math.pow(Math.hypot(m[0], m[1]), u), th = Math.atan2(m[1], m[0]) * u, p = r * Math.cos(th), q = r * Math.sin(th);
+    const zr = m[0] - 1, zi = m[1], d = zr * zr + zi * zi;
+    let tx = m[2] * u, ty = m[3] * u;
+    if (d > 1e-9) { const kr = ((p - 1) * zr + q * zi) / d, ki = (q * zr - (p - 1) * zi) / d; tx = m[2] * kr - m[3] * ki; ty = m[2] * ki + m[3] * kr; }
+    cx.save();
+    cx.transform(p, q, -q, p, f.x - (p * f.x - q * f.y) + tx * f.w, f.y - (q * f.x + p * f.y) + ty * f.w);
+    cx.drawImage(img, f.x + f.cx, f.y, f.cw, f.h);
+    cx.restore();
+  }
   function paint(s, t, alpha) {
     const at = s.hold != null ? s.hold : t * (s.n - 1), i = Math.floor(at), a = at - i;
     const img = frame(s, i);
@@ -100,8 +114,12 @@
     const f = fit(img, s, t);
     cx.globalAlpha = alpha;
     cx.drawImage(img, f.x + f.cx, f.y, f.cw, f.h);
-    const nxt = a > 0.04 && img === best(s, i) ? best(s, i + 1) : null;
-    if (nxt) { cx.globalAlpha = alpha * a; cx.drawImage(nxt, f.x + f.cx, f.y, f.cw, f.h); }
+    const nxt = a > 0.02 && img === best(s, i) ? best(s, i + 1) : null;
+    if (nxt) {
+      const m = (moves[s.seq] || [])[i], out = m && Math.hypot(m[0], m[1]) < 1;
+      // whichever of the two is being enlarged fills the picture; the other goes over it
+      if (out) { draw(nxt, f, m, a - 1); cx.globalAlpha = alpha * (1 - a); draw(img, f, m, a); } else { draw(img, f, m, a); cx.globalAlpha = alpha * a; draw(nxt, f, m, a - 1); }
+    }
     cx.globalAlpha = 1;
     return true;
   }
