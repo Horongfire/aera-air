@@ -11,6 +11,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as P from './parts.js';
+/* Slower machines trade a little sharpness, but only if that really makes the picture smoother: when the browser itself is holding the frame rate down, everything is put back. */
+function fitter(lower, save, back) { let T = null, hold = 0, best = null, calm = 0, tries = 0; const s = []; return (ms) => { if (ms > 200) return; s.push(ms); if (s.length < 45) return; const late = s.filter((x) => x > 21.5).length, mid = s.sort((a, b) => a - b)[22]; s.length = 0; if (T && mid < T.mid * 0.88) T = null; if (T && T.n >= 3) { back(T.was); T = null; hold = 160; return; } if (hold) { hold--; return; } if (late < 12) { T = null; calm = late < 3 ? calm + 1 : 0; if (best && calm > 8 && tries < 2) { tries++; calm = 0; back(best); best = null; } return; } calm = 0; T ??= { mid, was: save(), n: 0 }; best ??= T.was; T.n++; if (!lower()) { back(T.was); T = null; hold = 160; } }; }
 
 const V3 = THREE.Vector3;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -538,18 +540,15 @@ export function venue(cfg) {
   }
 
   // slower machines trade a little sharpness, then the contact shadows, for a steady picture
-  let ratio = renderer.getPixelRatio(), slow = 0;
-  function pace(ms) {
-    if (ms > 250) return;
-    slow = ms > 21 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow < 18) return;
-    slow = 0;
+  let ratio = renderer.getPixelRatio();
+  const sharp = () => { renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio); };
+  const pace = fitter(() => {
     if (ratio > 1) ratio = Math.max(1, ratio * 0.8);
-    else if (gtao?.enabled) { gtao.enabled = false; return; }
+    else if (gtao?.enabled) { gtao.enabled = false; return true; }
     else if (ratio > 0.65) ratio *= 0.85;
-    else return;
-    renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio);
-  }
+    else return false;
+    sharp(); return true;
+  }, () => [ratio, gtao?.enabled], ([r, g]) => { ratio = r; if (gtao) gtao.enabled = g; sharp(); });
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
