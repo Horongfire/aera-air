@@ -69,7 +69,7 @@
     });
   }
   // the second row follows the flight
-  const status = (id) => ({ terminal: 'GATE 112  BOARDING', board: 'GATE 112  CLOSING', takeoff: 'DEPARTED  19:31', cruise: 'IN FLIGHT  PACIFIC', night: 'CABIN LIGHTS DOWN', suite: 'CABIN LIGHTS DOWN', dawn: 'GOOD MORNING FRIDAY', land: 'LANDED LAX  14:05' })[id];
+  const status = (id) => ({ terminal: 'GATE 112  BOARDING', board: 'GATE 112  CLOSING', takeoff: 'DEPARTED  19:31', cruise: 'IN FLIGHT  PACIFIC', approach: 'ON APPROACH  LAX', night: 'CABIN LIGHTS DOWN', suite: 'CABIN LIGHTS DOWN', dawn: 'GOOD MORNING FRIDAY', land: 'LANDED LAX  14:05' })[id];
   let seg = 'terminal';
   setTimeout(() => { flip(0, '19:20  AE 17  LAX'); setTimeout(() => flip(1, status(seg)), 450); }, 600);
 
@@ -77,7 +77,7 @@
   if (window.film) window.film.on((pos, s, t) => {
     meter(s, t); route(pos);
     // the board settles on LANDED once the aircraft is on its approach
-    const id = s.id === 'land' && t < 0.6 ? 'dawn' : s.id;
+    const id = s.id !== 'land' ? s.id : t < 0.4 ? 'dawn' : t < 0.96 ? 'approach' : 'land';
     if (id !== seg) { seg = id; if (shown[1].trim()) flip(1, status(seg)); }
   });
 })();
