@@ -68,6 +68,7 @@ body { background: var(--color-shade); }
 .hero-head { font-size: var(--text-display); font-weight: 800; line-height: 0.96; letter-spacing: var(--tracking-display); max-width: 10ch; }
 .hero-line { font-size: var(--text-lead); color: var(--color-ink-2); max-width: 30ch; }
 .cue-aside { right: calc(var(--edge) + 13rem); bottom: clamp(48px, 10svh, 112px); font-family: var(--font-display); font-weight: 600; font-size: var(--text-title); color: var(--color-ink-2); max-width: 18ch; text-align: right; }
+.cue-aside.at-left { right: auto; left: var(--edge); text-align: left; }
 .cue-chapter { top: 50%; max-width: 30rem; display: grid; gap: var(--space-sm); }
 .js .cue-chapter.on { transform: translateY(-50%); }
 .js .cue-chapter:not(.on) { transform: translateY(calc(-50% + 14px)); }

@@ -24,6 +24,7 @@
   <nav class="bar-nav" aria-label="Chapters">
     <button type="button" class="bar-link" data-go="board">Boarding</button>
     <button type="button" class="bar-link" data-go="takeoff">Take-off</button>
+    <button type="button" class="bar-link" data-go="suite">Night</button>
     <button type="button" class="bar-link" data-go="land">Landing</button>
   </nav>
   <button type="button" class="btn btn-small bar-seats" data-seats>Pick your seat</button>
@@ -65,6 +66,18 @@
         </dl>
       </div>
 
+      <p class="cue cue-aside at-left" data-seg="night" data-from="0.3" data-to="0.96">Midnight, by nobody's clock.</p>
+
+      <div class="cue cue-chapter cue-left" data-seg="suite" data-from="0.62" data-to="1">
+        <h2 class="chapter-head">One lamp, all the stars.</h2>
+        <p class="chapter-line">Seat 2A lies flat. There is soup at any hour, and the window is yours.</p>
+      </div>
+
+      <div class="cue cue-chapter cue-left" data-seg="dawn" data-from="0.46" data-to="0.94">
+        <h2 class="chapter-head">You get Friday back.</h2>
+        <p class="chapter-line">The date line goes by while you sleep, and the morning comes from in front.</p>
+      </div>
+
       <div class="cue cue-outro" data-seg="land" data-from="0.55" data-to="1">
         <p class="outro-name">Los Angeles, 2:05 pm.</p>
         <p class="outro-line">Economy from $760, premium from $1,450, business from $3,400.</p>
@@ -103,6 +116,9 @@
     {"id": "board", "seq": "board", "n": 80, "len": 2.6, "focus": [0.5, 0.6], "tall": [0.265, 0.835]},
     {"id": "takeoff", "seq": "takeoff", "n": 80, "len": 2.4, "focus": [0.55, 0.62], "tall": [0.315, 0.855]},
     {"id": "cruise", "seq": "cruise", "n": 80, "len": 2.6, "focus": [0.5, 0.55], "tall": [0.265, 0.785]},
+    {"id": "night", "seq": "night", "n": 79, "len": 3.0, "focus": [0.55, 0.5], "tall": [0.265, 0.785]},
+    {"id": "suite", "seq": "suite", "n": 81, "len": 3.0, "focus": [0.5, 0.55], "tall": [0.265, 0.785]},
+    {"id": "dawn", "seq": "dawn", "n": 87, "len": 3.4, "focus": [0.55, 0.55], "tall": [0.265, 0.855]},
     {"id": "land", "seq": "land", "n": 80, "len": 2.8, "focus": [0.55, 0.6], "tall": [0.315, 0.835]}
   ]
   </script>
