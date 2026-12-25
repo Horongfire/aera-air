@@ -54,6 +54,7 @@
     return true;
   }
 
+  let moves = {}, calm = 0; // calm: 0 while the page moves, 1 once it rests
   let unit = 1, W = 0, H = 0, pos = 0, shown = -1, order = null, orderFor = -1;
   const listeners = [];
   setMode();
@@ -71,7 +72,17 @@
   const raw = () => -film.getBoundingClientRect().top / unit;
   const target = () => clamp(raw(), 0, total);
   const segAt = (p) => plan.find((s) => p < s.end) || plan[plan.length - 1];
-  const indexAt = (s, t) => (s.hold != null ? s.hold : Math.round(t * (s.n - 1)));
+  // where in a clip the scroll is, in frames: evenly by how much the picture moves, not by
+  // frame count, so a clip that rests or leaps for a moment still travels at one speed
+  const along = (s, t) => {
+    const c = moves.pace && moves.pace[s.seq];
+    if (s.hold != null) return s.hold;
+    if (!c || c.length !== s.n) return t * (s.n - 1);
+    let lo = 0, hi = s.n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= t) lo = m; else hi = m; }
+    return lo + clamp((t - c[lo]) / (c[hi] - c[lo] || 1), 0, 1);
+  };
+  const indexAt = (s, t) => Math.round(along(s, t));
 
   // the frame wanted (full, else its preview), else the nearest full one decoded
   const best = (s, i) => s.box.bmps[i] || s.box.lo.bmps[i];
@@ -94,7 +105,6 @@
   // between two frames both are moved along the camera's own path to the moment in
   // between, then mixed, so lettering and edges stay single however slow the scroll
   // (assets/moves.json: turn-and-zoom and shift from each frame to the next)
-  let moves = {};
   fetch('assets/moves.json').then((r) => (r.ok ? r.json() : {})).then((m) => { moves = m; shown = -1; }, () => {});
   function draw(img, f, m, u) {
     if (!m || !u) { cx.drawImage(img, f.x + f.cx, f.y, f.cw, f.h); return; }
@@ -108,17 +118,19 @@
     cx.restore();
   }
   function paint(s, t, alpha) {
-    const at = s.hold != null ? s.hold : t * (s.n - 1), i = Math.floor(at), a = at - i;
+    const at = along(s, t), i = Math.min(Math.floor(at), s.n - 1), a = at - i;
     const img = frame(s, i);
     if (!img) return false;
     const f = fit(img, s, t);
     cx.globalAlpha = alpha;
     cx.drawImage(img, f.x + f.cx, f.y, f.cw, f.h);
+    // one frame hands over to the next in the middle of the step, and at rest only one shows
+    let w = clamp((a - 0.3) / 0.4, 0, 1); w = w * w * (3 - 2 * w); w += ((w > 0.5 ? 1 : 0) - w) * calm;
     const nxt = a > 0.02 && img === best(s, i) ? best(s, i + 1) : null;
     if (nxt) {
       const m = (moves[s.seq] || [])[i], out = m && Math.hypot(m[0], m[1]) < 1;
       // whichever of the two is being enlarged fills the picture; the other goes over it
-      if (out) { draw(nxt, f, m, a - 1); cx.globalAlpha = alpha * (1 - a); draw(img, f, m, a); } else { draw(img, f, m, a); cx.globalAlpha = alpha * a; draw(nxt, f, m, a - 1); }
+      if (out) { draw(nxt, f, m, a - 1); if (w < 1) { cx.globalAlpha = alpha * (1 - w); draw(img, f, m, a); } } else { draw(img, f, m, a); if (w > 0) { cx.globalAlpha = alpha * w; draw(nxt, f, m, a - 1); } }
     }
     cx.globalAlpha = 1;
     return true;
@@ -126,7 +138,7 @@
 
   function render(force) {
     const s = segAt(pos), t = clamp((pos - s.start) / s.len, 0, 1);
-    const key = `${s.i}:${Math.round(t * (s.n - 1) * 10)}:${Math.round(t * 200)}`;
+    const key = `${s.i}:${Math.round(along(s, t) * 10)}:${Math.round(t * 200)}`;
     if (!force && key === shown) return;
     // the words follow the scroll even before a frame has arrived (a slow line, a page opened from disk)
     film.querySelectorAll('[data-seg]').forEach((el) => {
@@ -230,6 +242,8 @@
     const goal = target(), d = goal - pos;
     if (Math.abs(d) > 0.0006) { dir = Math.sign(d); pos += reduce.matches ? d : d * 0.12; }
     else pos = goal;
+    const c = pos === goal ? Math.min(1, calm + 0.07) : Math.max(0, calm - 0.2);
+    if (c !== calm) { calm = c; shown = -1; }
     if (TAIL) {
       const g = clamp((raw() - total) / TAIL, 0, 1), e = g - after;
       after = Math.abs(e) < 0.0004 || reduce.matches ? g : after + e * 0.1;
